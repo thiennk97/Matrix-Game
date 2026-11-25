@@ -944,6 +944,10 @@ export class TankThreeRenderer {
     nameSprite.position.set(0, 31, 0)
     group.add(nameSprite)
 
+    // Initialize directly at spawn position so frame 1 never lerps from origin (0, 0)
+    group.position.set(tank.x + 14 - HALF_WORLD, 0, tank.y + 14 - HALF_WORLD)
+    group.rotation.y = dirToAngle(tank.dir)
+
     this.tanksGroup.add(group)
 
     return {
@@ -1276,15 +1280,22 @@ export class TankThreeRenderer {
         entry.rightTrackMat.map!.offset.y = entry.trackTex.offset.y
       }
 
-      entry.group.position.x = THREE.MathUtils.lerp(entry.group.position.x || targetX, targetX, 0.4)
-      entry.group.position.z = THREE.MathUtils.lerp(entry.group.position.z || targetZ, targetZ, 0.4)
+      // Local tank already uses sub-tick predicted interpolation; render directly with 0 extra lag.
+      // Remote tanks already interpolate across snapshots; use crisp 0.72 blend (snap on respawn).
+      if (t.id === myPlayerId || Math.hypot(targetX - entry.group.position.x, targetZ - entry.group.position.z) > 40) {
+        entry.group.position.x = targetX
+        entry.group.position.z = targetZ
+      } else {
+        entry.group.position.x = THREE.MathUtils.lerp(entry.group.position.x, targetX, 0.72)
+        entry.group.position.z = THREE.MathUtils.lerp(entry.group.position.z, targetZ, 0.72)
+      }
 
-      // Smooth rotate towards current heading
+      // Snappy rotate towards current heading so barrel lines up with fired bullets
       const desiredAngle = dirToAngle(t.dir)
       let diff = desiredAngle - entry.currentRotY
       while (diff < -Math.PI) diff += Math.PI * 2
       while (diff > Math.PI) diff -= Math.PI * 2
-      entry.currentRotY += diff * 0.35
+      entry.currentRotY += diff * (t.id === myPlayerId ? 0.65 : 0.5)
       entry.group.rotation.y = entry.currentRotY
 
       // Shield pulsing animation

@@ -59,9 +59,10 @@ export class TankColyseusRoom extends Room {
     this.sessionToPlayerId = new Map(); // sessionId -> playerId
     this.playerIdToClient = new Map(); // playerId -> client
 
-    // 60Hz delta updates: schema diff is compact (<50 bytes), eliminating Socket.IO delay
-    this.setPatchRate(1000 / 60);
-    this.setSimulationInterval(() => this.tick(), 1000 / 60);
+    // Lobby uses a light 20Hz patch rate; during PLAYING we turn off the separate patch timer
+    // and call broadcastPatch() immediately at the end of each exact 60.0Hz fixed tick.
+    this.setPatchRate(50);
+    this.setFixedTimestep(() => this.tick(), 60);
 
     this.updateRoomMetadata();
     this.registerMessages();
@@ -169,6 +170,10 @@ export class TankColyseusRoom extends Room {
       this.startGame();
     });
 
+    this.onMessage('ping', (client, ts) => {
+      client.send('pong', ts);
+    });
+
     this.onMessage('cmd', (client, cmd) => {
       const playerId = this.sessionToPlayerId.get(client.sessionId);
       if (!playerId || this.state.status !== 'PLAYING' || !this.game) return;
@@ -243,6 +248,10 @@ export class TankColyseusRoom extends Room {
       this.state.tanks.set(tank.id, te);
     }
 
+    // Lock patching directly to the 60Hz fixed simulation tick to eliminate timer phase lag.
+    this.setPatchRate(null);
+    this.broadcastPatch();
+
     const fullState = buildFullState(this.game, this.roomData);
     this.broadcast('full_state', fullState);
     this.updateRoomMetadata();
@@ -266,6 +275,8 @@ export class TankColyseusRoom extends Room {
       p.ready = p.id === this.state.hostPlayerId;
     });
 
+    this.setPatchRate(50);
+    this.broadcastPatch();
     this.updateRoomMetadata();
   }
 
@@ -446,24 +457,25 @@ export class TankColyseusRoom extends Room {
       }
     }
 
-    // Sync bullets
+    // Sync bullets using Spawn/Destroy only: bullet velocity is strictly constant, so
+    // writing (x, y, t) once on spawn sends 0 bytes per flying bullet on subsequent ticks.
     const liveBulletIds = new Set();
     for (const b of this.game.bullets) {
       const idStr = String(b.id);
       liveBulletIds.add(idStr);
-      let be = this.state.bullets.get(idStr);
-      if (!be) {
-        be = new BulletEntitySchema();
+      if (!this.state.bullets.has(idStr)) {
+        const be = new BulletEntitySchema();
         be.id = b.id;
+        be.x = b.x;
+        be.y = b.y;
+        be.t = this.game.tick;
+        be.dir = b.dir;
+        be.team = b.team;
+        be.o = b.ownerId;
+        be.c = b.cmd;
+        be.m = Boolean(b.isMissile);
         this.state.bullets.set(idStr, be);
       }
-      be.x = Math.round(b.x * 10) / 10;
-      be.y = Math.round(b.y * 10) / 10;
-      be.dir = b.dir;
-      be.team = b.team;
-      be.o = b.ownerId;
-      be.c = b.cmd;
-      be.m = Boolean(b.isMissile);
     }
     // Remove dead bullets
     for (const key of this.state.bullets.keys()) {
@@ -500,7 +512,8 @@ export class TankColyseusRoom extends Room {
       }
     }
 
-    // Drain transient events and broadcast to players (shoot sounds, explosions, sparks)
+    // Drain transient events and broadcast right before the locked state patch so client
+    // receives tank_events + state patch in exact lockstep on the same tick.
     const events = drainEvents(this.game);
     if (events.length > 0) {
       this.broadcast('tank_events', events);
@@ -540,6 +553,9 @@ export class TankColyseusRoom extends Room {
 
       const snapshot = buildSnapshot(this.game, this.roomData, drainEvents(this.game));
 
+      this.broadcastPatch();
+      this.setPatchRate(50);
+
       this.broadcast('tank_game_over', {
         winner: result.winner,
         reason: result.reason,
@@ -549,7 +565,11 @@ export class TankColyseusRoom extends Room {
         completedRound
       });
       this.updateRoomMetadata();
+      return;
     }
+
+    // Flush this tick's state diff immediately instead of waiting for a second timer
+    this.broadcastPatch();
   }
 
   onDispose() {

@@ -31,6 +31,7 @@ export const BulletEntitySchema = schema({
   id: t.int32(),
   x: t.float32(),
   y: t.float32(),
+  t: t.int32(),  // reference server tick when (x, y) was recorded (for client dead-reckoning)
   dir: t.int8(),
   team: t.string(),
   o: t.string(), // owner player id

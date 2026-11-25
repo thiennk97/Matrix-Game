@@ -289,6 +289,8 @@ import {
   TILE_STEEL,
   TILE_WATER,
   TILE_TREES,
+  TILE_BASE_BLUE,
+  TILE_BASE_RED,
   TILE_FORT_BLUE,
   TILE_FORT_RED,
   MAP_SIZE,
@@ -324,6 +326,7 @@ import {
 } from '~/utils/tank/tankRenderer'
 import { TankThreeRenderer } from '~/utils/tank/tankThreeRenderer'
 import type {
+  Direction,
   RoundHistoryEntry,
   SnapEvent,
   SnapTank,
@@ -336,7 +339,17 @@ import type {
 const MAX_LIVES = 3
 const TICK_MS = 1000 / 60
 const BULLET_STEP = 4.2 // px per server tick (matches the engine)
+const MISSILE_STEP = BULLET_STEP * 1.15
 const BULLET_DIRS: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]]
+const REMOTE_BULLET_BLOCKING = new Set([
+  TILE_BRICK,
+  TILE_STEEL,
+  TILE_BASE_BLUE,
+  TILE_BASE_RED,
+  TILE_FORT_BLUE,
+  TILE_FORT_RED
+])
+const MAX_REMOTE_BULLET_LEAD_TICKS = 3.5 // cap one-way RTT catch-up (~58ms) to avoid unrealistic overshoots
 const MIN_INTERP_DELAY_TICKS = 1 // 1 tick (16.6ms) delay: ultra-low latency with 60Hz Colyseus deltas
 const MAX_INTERP_DELAY_TICKS = 4 // upper bound for network jitter
 const INTERP_DELAY_TICKS = MIN_INTERP_DELAY_TICKS // initial value; the live one is interpDelay
@@ -345,6 +358,7 @@ const TELEPORT_DISTANCE = 40
 const {
   currentTankRoom,
   myPlayerId,
+  getRttMs,
   setMatchHandlers,
   clearMatchHandlers,
   takePendingFullState,
@@ -511,6 +525,10 @@ function formatTime(timestamp: number) {
   return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`
 }
 
+const playerInfoMap = computed(() => {
+  return new Map((currentTankRoom.value?.players ?? []).map((p) => [p.id, p]))
+})
+
 const rosterRows = computed(() => {
   const live = new Map(hudTanks.value.map((t) => [t.id, t]))
   return (currentTankRoom.value?.players ?? []).map((p) => {
@@ -583,6 +601,103 @@ let predCooldown = 0
 let predFireQueued = 0
 let proxies: ProxyBullet[] = []
 
+// ---- Remote bullet dead-reckoning ---------------------------------------------
+// Remote bullets travel strictly straight at constant speed (4.2 / 4.83 px/tick), so holding them
+// in the delayed interpolation buffer adds 17-67ms of avoidable lag and stalls on late packets.
+// Instead we track each remote bullet from the newest authoritative snapshot, advance it smoothly
+// every frame at native refresh rate, and softly catch up by RTT/2 so impacts line up with server hits.
+interface RemoteBullet {
+  id: number
+  dir: Direction
+  team: Team
+  o: string
+  m: boolean
+  authX: number
+  authY: number
+  authTick: number
+  x: number
+  y: number
+}
+const remoteBullets = new Map<number, RemoteBullet>()
+
+function syncRemoteBullets(snapshot: TankSnapshot) {
+  const liveIds = new Set<number>()
+  for (const b of snapshot.bullets) {
+    if (b.o === myPlayerId.value) continue
+    liveIds.add(b.id)
+    const existing = remoteBullets.get(b.id)
+    if (!existing) {
+      remoteBullets.set(b.id, {
+        id: b.id,
+        dir: b.dir,
+        team: b.team,
+        o: b.o,
+        m: Boolean(b.m),
+        authX: b.x,
+        authY: b.y,
+        authTick: snapshot.tick,
+        x: b.x,
+        y: b.y
+      })
+    } else {
+      existing.authX = b.x
+      existing.authY = b.y
+      existing.authTick = snapshot.tick
+    }
+  }
+  for (const id of remoteBullets.keys()) {
+    if (!liveIds.has(id)) {
+      remoteBullets.delete(id)
+    }
+  }
+}
+
+function clampRemoteBulletStep(x: number, y: number, nx: number, ny: number, bSize: number) {
+  if (nx < 0 || ny < 0 || nx + bSize > WORLD_SIZE || ny + bSize > WORLD_SIZE) {
+    return {
+      x: Math.max(0, Math.min(WORLD_SIZE - bSize, nx)),
+      y: Math.max(0, Math.min(WORLD_SIZE - bSize, ny))
+    }
+  }
+  const col = Math.floor((nx + bSize / 2) / TILE_SIZE)
+  const row = Math.floor((ny + bSize / 2) / TILE_SIZE)
+  const tile = map[row]?.[col]
+  if (tile !== undefined && REMOTE_BULLET_BLOCKING.has(tile)) {
+    return { x, y }
+  }
+  return { x: nx, y: ny }
+}
+
+function stepRemoteBullets(dtTicks: number, nowMs: number) {
+  if (remoteBullets.size === 0 || !map.length) return
+  const arrivalTick = clockOffset !== null ? (nowMs - clockOffset) / TICK_MS : newestTick
+  const leadTicks = Math.min(MAX_REMOTE_BULLET_LEAD_TICKS, Math.max(0, (getRttMs() * 0.5) / TICK_MS))
+
+  for (const rb of remoteBullets.values()) {
+    const v = BULLET_DIRS[rb.dir]
+    if (!v) continue
+    const speed = rb.m ? MISSILE_STEP : BULLET_STEP
+    const bSize = rb.m ? 10 : 6
+
+    const elapsedTicks = Math.min(6, Math.max(0, arrivalTick - rb.authTick))
+    const targetX = rb.authX + v[0] * speed * (elapsedTicks + leadTicks)
+    const targetY = rb.authY + v[1] * speed * (elapsedTicks + leadTicks)
+
+    const aheadPx = (targetX - rb.x) * v[0] + (targetY - rb.y) * v[1]
+    const baseStep = speed * dtTicks
+    const diff = aheadPx - baseStep
+    // Accelerate smoothly (up to +35%) after spawn to close RTT/2 without teleporting from the barrel
+    const adjust = diff > 0
+      ? Math.min(diff, baseStep * 0.35)
+      : Math.max(diff * 0.25, -baseStep * 0.25)
+    const step = Math.max(0, baseStep + adjust)
+
+    const clamped = clampRemoteBulletStep(rb.x, rb.y, rb.x + v[0] * step, rb.y + v[1] * step, bSize)
+    rb.x = clamped.x
+    rb.y = clamped.y
+  }
+}
+
 function loadFullState(state: TankFullState) {
   map = state.map.map((row) => [...row])
   wallHp.clear()
@@ -606,6 +721,7 @@ function loadFullState(state: TankFullState) {
   predMissileQueued = false
   pending = []
   proxies = []
+  remoteBullets.clear()
   predCooldown = 0
   predFireQueued = 0
   errX = errY = 0
@@ -624,16 +740,14 @@ function pushSnapshot(snapshot: TankSnapshot) {
   newestTick = snapshot.tick
   newestSnap = snapshot
   reconcile(snapshot)
+  syncRemoteBullets(snapshot)
 
-  // Immediately apply world tile & eagle changes as soon as snapshot arrives over WebSocket
-  for (const ev of snapshot.events as SnapEvent[]) {
-    if (ev.type === 'tile') {
-      if (map[ev.r]) map[ev.r]![ev.c] = ev.tile
-      if (ev.tile === TILE_FORT_BLUE || ev.tile === TILE_FORT_RED) wallHp.set(`${ev.r}_${ev.c}`, ev.hp)
-      else wallHp.delete(`${ev.r}_${ev.c}`)
-    } else if (ev.type === 'eagle') {
-      eagleAlive.value = { ...eagleAlive.value, [ev.team]: false }
-    }
+  // Apply world state changes and audiovisual effects immediately on packet arrival so
+  // remote bullet spawn/despawn, brick destruction, sound, and sparks stay 100% aligned.
+  if (snapshot.tick > lastAppliedTick) {
+    applyEvents(snapshot, snaps.length > 30)
+    lastAppliedTick = snapshot.tick
+    countdown.value = snapshot.countdown
   }
 
   // sample = local arrival time minus server time. Lower means a faster packet, so follow
@@ -647,11 +761,9 @@ function pushSnapshot(snapshot: TankSnapshot) {
     jitterMs += (late - jitterMs) * (late > jitterMs ? 0.3 : 0.01)
   }
   if (snaps.length === 1) renderTick = snapshot.tick - INTERP_DELAY_TICKS
-  // Background tab: keep the queue bounded while still applying persistent state changes.
+  // Background tab: keep the queue bounded.
   while (snaps.length > 90) {
-    const old = snaps.shift()!
-    applyEvents(old, true)
-    lastAppliedTick = Math.max(lastAppliedTick, old.tick)
+    snaps.shift()
   }
 }
 
@@ -953,6 +1065,7 @@ function frame(time: number) {
   }
 
   advanceTimeline(time)
+  stepRemoteBullets(dtTicks, time)
   stepCosmetics(dtTicks)
   render()
 }
@@ -1129,14 +1242,6 @@ function advanceTimeline(nowMs: number) {
   interpDelay += Math.max(-0.01, Math.min(0.05, wanted - interpDelay))
   renderTick = Math.min((nowMs - clockOffset) / TICK_MS - interpDelay, newestTick)
 
-  for (const s of snaps) {
-    if (s.tick > lastAppliedTick && s.tick <= renderTick) {
-      applyEvents(s, s.tick < renderTick - 30)
-      lastAppliedTick = s.tick
-      countdown.value = s.countdown
-    }
-  }
-
   // Keep exactly one snapshot at or behind renderTick as the interpolation start.
   while (snaps.length > 1 && snaps[1]!.tick <= renderTick) snaps.shift()
 
@@ -1189,7 +1294,7 @@ function sampleState(): RenderState {
   const span = b ? b.tick - a.tick : 0
   const t = b && span > 0 ? Math.min(1, Math.max(0, (renderTick - a.tick) / span)) : 0
 
-  const names = new Map((currentTankRoom.value?.players ?? []).map((p) => [p.id, p]))
+  const names = playerInfoMap.value
   const bTanks = new Map(b?.tanks.map((x) => [x.id, x]))
   const tanks: RenderState['tanks'] = []
 
@@ -1238,24 +1343,17 @@ function sampleState(): RenderState {
     })
   }
 
-  const bBullets = new Map(b?.bullets.map((x) => [x.id, x]))
-  // Our own bullets are drawn from the local proxies instead (see below).
-  const bullets: RenderBullet[] = a.bullets.filter((ba) => ba.o !== myPlayerId.value).map((ba) => {
-    const bb = bBullets.get(ba.id)
-    return bb
-      ? { x: ba.x + (bb.x - ba.x) * t, y: ba.y + (bb.y - ba.y) * t, dir: ba.dir, team: ba.team, m: ba.m }
-      : { x: ba.x, y: ba.y, dir: ba.dir, team: ba.team, m: ba.m }
-  })
-  // Bullets born between the two snapshots are placed where they must have been at this
-  // moment (walking their path back from the newer snapshot) so they leave the muzzle smoothly.
-  if (b && t > 0) {
-    const inA = new Set(a.bullets.map((x) => x.id))
-    const back = (t - 1) * span * BULLET_STEP
-    for (const bb of b.bullets) {
-      if (inA.has(bb.id) || bb.o === myPlayerId.value) continue
-      const v = BULLET_DIRS[bb.dir] ?? [0, 0]
-      bullets.push({ x: bb.x + v[0] * back, y: bb.y + v[1] * back, dir: bb.dir, team: bb.team, m: bb.m })
-    }
+  // Remote bullets use live dead-reckoning + RTT/2 catch-up (no interpDelay lag or packet stalls);
+  // our own bullets are drawn from local proxies.
+  const bullets: RenderBullet[] = []
+  for (const rb of remoteBullets.values()) {
+    bullets.push({
+      x: rb.x,
+      y: rb.y,
+      dir: rb.dir,
+      team: rb.team,
+      m: rb.m
+    })
   }
   const myTeam: Team = names.get(myPlayerId.value ?? '')?.team ?? 'blue'
   const stepAlpha = Math.min(1, Math.max(0, stepAcc / TICK_MS))

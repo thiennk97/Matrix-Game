@@ -39,6 +39,51 @@ interface MatchHandlers {
 let matchHandlers: MatchHandlers = {}
 let pendingFullState: TankFullState | null = null
 let bufferedEvents: SnapEvent[] = []
+let smoothedRttMs = 0
+let pingIntervalId: ReturnType<typeof setInterval> | null = null
+let lastRoomMetaSig = ''
+
+const BULLET_SPEED = 4.2
+const MISSILE_SPEED = BULLET_SPEED * 1.15
+
+function stopPingLoop() {
+  if (pingIntervalId !== null) {
+    clearInterval(pingIntervalId)
+    pingIntervalId = null
+  }
+}
+
+function startPingLoop(room: Room) {
+  stopPingLoop()
+  smoothedRttMs = 0
+  const sendPing = () => {
+    if (currentRoom !== room) return
+    try {
+      room.send('ping', performance.now())
+    } catch {
+      // ignore if socket closing
+    }
+  }
+  sendPing()
+  pingIntervalId = setInterval(sendPing, 2000)
+}
+
+function computeRoomMetaSig(state: any): string {
+  const status = state.status || 'LOBBY'
+  let sig = `${state.roomCode || ''}|${state.hostPlayerId || ''}|${status}|${state.mapIndex ?? 0}|${state.blueEagleAlive ? 1 : 0}|${state.redEagleAlive ? 1 : 0}|${state.winner || ''}|${state.gameOverReason || ''}|${state.blueScore ?? 0}:${state.redScore ?? 0}|${state.currentRound ?? 1}/${state.matchesPerRound ?? 10}|${(state.roundHistoryJson || '').length}`
+  if (state.players) {
+    const pValues = typeof state.players.values === 'function'
+      ? Array.from(state.players.values())
+      : Object.values(state.players)
+    for (const p of pValues as any[]) {
+      // During PLAYING, live lives/kills/deaths/online come from hudTanks; only track structural changes here
+      sig += status === 'PLAYING'
+        ? `;${p.id}:${p.team}:${p.name}:${p.connected ? 1 : 0}`
+        : `;${p.id}:${p.team}:${p.name}:${p.ready ? 1 : 0}:${p.connected ? 1 : 0}:${p.lives ?? 3}:${p.kills ?? 0}:${p.deaths ?? 0}`
+    }
+  }
+  return sig
+}
 
 function readSession(): TankSession | null {
   try {
@@ -67,6 +112,9 @@ function clearSession() {
 }
 
 function resetLocalRoom() {
+  stopPingLoop()
+  lastRoomMetaSig = ''
+  smoothedRttMs = 0
   currentTankRoom.value = null
   myPlayerId.value = null
   clearSession()
@@ -170,6 +218,7 @@ function buildSnapshotFromState(state: any): TankSnapshot {
     }
   }
 
+  const tick = state.tick ?? 0
   const bullets: SnapBullet[] = []
   if (state.bullets) {
     const bValues = typeof state.bullets.values === 'function'
@@ -177,15 +226,23 @@ function buildSnapshotFromState(state: any): TankSnapshot {
       : Object.values(state.bullets)
 
     for (const b of bValues as any[]) {
+      const dir = (b.dir ?? 0) as Direction
+      const isMissile = Boolean(b.m)
+      const refTick = b.t ?? tick
+      const elapsed = Math.max(0, tick - refTick)
+      const spd = isMissile ? MISSILE_SPEED : BULLET_SPEED
+      const dx = dir === 1 ? 1 : dir === 3 ? -1 : 0
+      const dy = dir === 2 ? 1 : dir === 0 ? -1 : 0
       bullets.push({
         id: b.id,
-        x: b.x,
-        y: b.y,
-        dir: (b.dir ?? 0) as Direction,
+        x: b.x + dx * spd * elapsed,
+        y: b.y + dy * spd * elapsed,
+        t: refTick,
+        dir,
         team: (b.team || 'blue') as Team,
         o: b.o || '',
         c: b.c ?? 0,
-        m: Boolean(b.m)
+        m: isMissile
       })
     }
   }
@@ -236,6 +293,14 @@ function buildSnapshotFromState(state: any): TankSnapshot {
 
 function attachRoomListeners(room: Room) {
   currentRoom = room
+  lastRoomMetaSig = ''
+  startPingLoop(room)
+
+  room.onMessage('pong', (sentAt: number) => {
+    if (typeof sentAt !== 'number') return
+    const sample = Math.max(0, Math.min(500, performance.now() - sentAt))
+    smoothedRttMs = smoothedRttMs === 0 ? sample : smoothedRttMs * 0.7 + sample * 0.3
+  })
 
   room.onMessage('session_info', ({ playerId, roomCode }: { playerId: string; roomCode: string }) => {
     myPlayerId.value = playerId
@@ -269,9 +334,13 @@ function attachRoomListeners(room: Room) {
     if (message) notice.value = message
   })
 
-  // Binary schema state change handler (60Hz)
+  // Binary schema state change handler (60Hz during PLAYING)
   room.onStateChange((state: any) => {
-    currentTankRoom.value = mapStateToRoom(state)
+    const metaSig = computeRoomMetaSig(state)
+    if (metaSig !== lastRoomMetaSig) {
+      lastRoomMetaSig = metaSig
+      currentTankRoom.value = mapStateToRoom(state)
+    }
 
     if (state.status === 'PLAYING') {
       const snap = buildSnapshotFromState(state)
@@ -280,6 +349,7 @@ function attachRoomListeners(room: Room) {
   })
 
   room.onLeave((code) => {
+    if (currentRoom === room) stopPingLoop()
     if (code !== 1000) {
       // Unclean disconnect: attempt resume
       void resumeSession()
@@ -413,6 +483,10 @@ export function useTankSocket() {
     currentRoom.send('cmd', { n, dir, f: fire ? 1 : 0, m: missile ? 1 : 0 })
   }
 
+  function getRttMs() {
+    return smoothedRttMs
+  }
+
   return {
     socket: null,
     currentTankRoom,
@@ -420,6 +494,7 @@ export function useTankSocket() {
     openTankRooms,
     isResuming,
     notice,
+    getRttMs,
     hasStoredSession: () => readSession() !== null,
     setMatchHandlers,
     clearMatchHandlers,

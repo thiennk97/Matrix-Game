@@ -739,6 +739,7 @@ export function buildSnapshot(game, room, events = []) {
       id: b.id,
       x: round1(b.x),
       y: round1(b.y),
+      t: game.tick,
       dir: b.dir,
       team: b.team,
       o: b.ownerId,

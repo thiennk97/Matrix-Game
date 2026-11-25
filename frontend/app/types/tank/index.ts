@@ -79,6 +79,7 @@ export interface SnapBullet {
   id: number
   x: number
   y: number
+  t?: number // server tick reference for (x, y)
   dir: Direction
   team: Team
   o: string // owner player id
