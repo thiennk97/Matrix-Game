@@ -210,6 +210,8 @@ export class TankColyseusRoom extends Room {
     this.state.gameOverReason = '';
     this.state.mapIndex = pickMapIndex();
     this.state.mapName = PVP_MAP_NAMES[this.state.mapIndex] || PVP_MAP_NAMES[0];
+    this.state.tick = 0;
+    this.state.countdown = 3;
     this.state.blueEagleAlive = true;
     this.state.redEagleAlive = true;
 
@@ -248,12 +250,14 @@ export class TankColyseusRoom extends Room {
       this.state.tanks.set(tank.id, te);
     }
 
+    // Broadcast full_state BEFORE the PLAYING patch so clients have the fresh map ready
+    // before TankPvPGame mounts, preventing stale previous-match map state from loading.
+    const fullState = buildFullState(this.game, this.roomData);
+    this.broadcast('full_state', fullState);
+
     // Lock patching directly to the 60Hz fixed simulation tick to eliminate timer phase lag.
     this.setPatchRate(null);
     this.broadcastPatch();
-
-    const fullState = buildFullState(this.game, this.roomData);
-    this.broadcast('full_state', fullState);
     this.updateRoomMetadata();
   }
 
@@ -261,6 +265,8 @@ export class TankColyseusRoom extends Room {
     this.state.status = 'LOBBY';
     this.state.winner = '';
     this.state.gameOverReason = '';
+    this.state.tick = 0;
+    this.state.countdown = 0;
     this.state.mapIndex = pickMapIndex();
     this.state.mapName = PVP_MAP_NAMES[this.state.mapIndex] || PVP_MAP_NAMES[0];
     this.game = null;

@@ -173,7 +173,7 @@ export class TankThreeRenderer {
   private matEagleRed: THREE.MeshStandardMaterial
   private matEagleBroken: THREE.MeshStandardMaterial
 
-  private tileMeshes = new Map<string, THREE.Object3D>()
+  private tileMeshes = new Map<string, { tile: number; obj: THREE.Object3D }>()
   private lastEagleBlue: boolean | null = null
   private lastEagleRed: boolean | null = null
   private lastMapHash = ''
@@ -461,13 +461,17 @@ export class TankThreeRenderer {
 
         if (tile === TILE_EMPTY) {
           if (existing) {
-            this.mapGroup.remove(existing)
+            this.mapGroup.remove(existing.obj)
             this.tileMeshes.delete(key)
           }
           continue
         }
 
-        if (existing) continue // already present, no allocation needed
+        if (existing) {
+          if (existing.tile === tile) continue // unchanged tile type, no allocation needed
+          this.mapGroup.remove(existing.obj)
+          this.tileMeshes.delete(key)
+        }
 
         const worldX = c * TILE_SIZE + TILE_SIZE / 2 - HALF_WORLD
         const worldZ = r * TILE_SIZE + TILE_SIZE / 2 - HALF_WORLD
@@ -523,7 +527,7 @@ export class TankThreeRenderer {
 
         if (obj) {
           this.mapGroup.add(obj)
-          this.tileMeshes.set(key, obj)
+          this.tileMeshes.set(key, { tile, obj })
         }
       }
     }

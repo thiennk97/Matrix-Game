@@ -115,6 +115,8 @@ function resetLocalRoom() {
   stopPingLoop()
   lastRoomMetaSig = ''
   smoothedRttMs = 0
+  pendingFullState = null
+  bufferedEvents = []
   currentTankRoom.value = null
   myPlayerId.value = null
   clearSession()
@@ -308,8 +310,12 @@ function attachRoomListeners(room: Room) {
   })
 
   room.onMessage('full_state', (state: TankFullState) => {
-    pendingFullState = state
-    matchHandlers.onFullState?.(state)
+    if (matchHandlers.onFullState) {
+      pendingFullState = null
+      matchHandlers.onFullState(state)
+    } else {
+      pendingFullState = state
+    }
   })
 
   room.onMessage('tank_events', (events: SnapEvent[]) => {
@@ -336,13 +342,17 @@ function attachRoomListeners(room: Room) {
 
   // Binary schema state change handler (60Hz during PLAYING)
   room.onStateChange((state: any) => {
+    const prevStatus = currentTankRoom.value?.status
     const metaSig = computeRoomMetaSig(state)
     if (metaSig !== lastRoomMetaSig) {
       lastRoomMetaSig = metaSig
       currentTankRoom.value = mapStateToRoom(state)
     }
 
-    if (state.status === 'PLAYING') {
+    if (state.status === 'LOBBY' && prevStatus && prevStatus !== 'LOBBY') {
+      pendingFullState = null
+      bufferedEvents = []
+    } else if (state.status === 'PLAYING') {
       const snap = buildSnapshotFromState(state)
       matchHandlers.onSnapshot?.(snap)
     }
