@@ -600,6 +600,7 @@ let errY = 0
 let predCooldown = 0
 let predFireQueued = 0
 let proxies: ProxyBullet[] = []
+let lastPredMissileBlast: { x: number; y: number; time: number } | null = null
 
 // ---- Remote bullet dead-reckoning ---------------------------------------------
 // Remote bullets travel strictly straight at constant speed (4.2 / 4.83 px/tick), so holding them
@@ -890,9 +891,11 @@ function playEffect(ev: SnapEvent) {
       threeRenderer?.triggerImpact(ev.x, ev.y, 'clash')
       break
     case 'fort_hit':
-      tankAudio.hitSteel()
-      spawnSparks(ev.x, ev.y, ev.team === 'blue' ? '#38bdf8' : '#ef4444', 8)
-      threeRenderer?.triggerImpact(ev.x, ev.y, 'fort')
+      if (ev.ownerId !== myPlayerId.value) {
+        tankAudio.hitSteel()
+        spawnSparks(ev.x, ev.y, ev.team === 'blue' ? '#38bdf8' : '#ef4444', 8)
+        threeRenderer?.triggerImpact(ev.x, ev.y, 'fort')
+      }
       break
     case 'explosion':
       spawnExplosion(ev.x, ev.y, ev.big)
@@ -903,12 +906,21 @@ function playEffect(ev: SnapEvent) {
         threeRenderer?.triggerMissileLaunch(ev.ownerId)
       }
       break
-    case 'missile_explosion':
-      tankAudio.explodeMissile()
-      screenShake = Math.max(screenShake, 18)
-      spawnExplosion(ev.x, ev.y, true)
-      threeRenderer?.triggerImpact(ev.x, ev.y, 'missile_explosion')
+    case 'missile_explosion': {
+      // Skip duplicate blast if our own proxy missile already detonated at this wall 0ms earlier
+      const dupOwnBlast =
+        ev.ownerId === myPlayerId.value &&
+        lastPredMissileBlast !== null &&
+        performance.now() - lastPredMissileBlast.time < 400 &&
+        Math.hypot(ev.x - lastPredMissileBlast.x, ev.y - lastPredMissileBlast.y) < 48
+      if (!dupOwnBlast) {
+        tankAudio.explodeMissile()
+        screenShake = Math.max(screenShake, 18)
+        spawnExplosion(ev.x, ev.y, true)
+        threeRenderer?.triggerImpact(ev.x, ev.y, 'missile_explosion')
+      }
       break
+    }
     case 'pickup':
       if (ev.id === myPlayerId.value) {
         tankAudio.pickupMissile()
@@ -1157,6 +1169,7 @@ function stepProxies(snap: TankSnapshot) {
       const row = Math.floor(cy / TILE_SIZE)
       const tile = map[row]?.[col]
       if (p.m) {
+        lastPredMissileBlast = { x: cx, y: cy, time: performance.now() }
         tankAudio.explodeMissile()
         screenShake = Math.max(screenShake, 18)
         spawnExplosion(cx, cy, true)

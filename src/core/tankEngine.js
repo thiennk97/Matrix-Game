@@ -626,7 +626,7 @@ function updateBullets(game, room) {
       }
       removeBullet(game, i);
       if (b.team === fortTeam) {
-        pushEvent(game, { type: 'steel', x: round1(cx), y: round1(cy) });
+        pushEvent(game, { type: 'steel', x: round1(cx), y: round1(cy), ownerId: b.ownerId });
         continue;
       }
       const next = (game.wallHp.get(`${row}_${col}`) ?? FORT_HP) - 1;
@@ -635,7 +635,7 @@ function updateBullets(game, room) {
         pushEvent(game, { type: 'explosion', x: col * TILE_SIZE + 8, y: row * TILE_SIZE + 8, big: false });
       } else {
         setTile(game, row, col, tile, next);
-        pushEvent(game, { type: 'fort_hit', x: round1(cx), y: round1(cy), team: fortTeam });
+        pushEvent(game, { type: 'fort_hit', x: round1(cx), y: round1(cy), team: fortTeam, ownerId: b.ownerId });
       }
       continue;
     }

@@ -101,7 +101,7 @@ export type SnapEvent =
   | { type: 'steel'; x: number; y: number; ownerId?: string }
   | { type: 'shield'; x: number; y: number }
   | { type: 'clash'; x: number; y: number }
-  | { type: 'fort_hit'; x: number; y: number; team: Team }
+  | { type: 'fort_hit'; x: number; y: number; team: Team; ownerId?: string }
   | { type: 'explosion'; x: number; y: number; big: boolean; victimId?: string; killerId?: string | null }
   | { type: 'eagle'; team: Team }
   | { type: 'respawn'; id: string }

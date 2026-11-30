@@ -1216,9 +1216,9 @@ export class TankThreeRenderer {
     if (this.isDisposed) return
 
     const now = performance.now()
-    this.recentImpacts = this.recentImpacts.filter((imp) => now - imp.time < 90)
-    // Universal spatial-temporal deduplication to prevent 3-4x duplicate particle explosions
-    const duplicate = this.recentImpacts.some((imp) => Math.hypot(imp.x - x, imp.y - y) < 20)
+    this.recentImpacts = this.recentImpacts.filter((imp) => now - imp.time < 180)
+    // Spatial-temporal deduplication to prevent delayed phantom sparks after predicted/server impacts
+    const duplicate = this.recentImpacts.some((imp) => Math.hypot(imp.x - x, imp.y - y) < 28)
     if (duplicate) return
     this.recentImpacts.push({ x, y, time: now })
 
