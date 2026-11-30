@@ -900,7 +900,7 @@ function playEffect(ev: SnapEvent) {
     case 'fire_missile':
       if (ev.ownerId !== myPlayerId.value) {
         tankAudio.fireMissile()
-        threeRenderer?.triggerRecoil(ev.ownerId)
+        threeRenderer?.triggerMissileLaunch(ev.ownerId)
       }
       break
     case 'missile_explosion':
@@ -1111,7 +1111,7 @@ function localStep() {
     const m = muzzlePosition(pred)
     proxies.push({ n, x: m.x, y: m.y, px: m.x, py: m.y, dir: pred.dir, m: true })
     tankAudio.fireMissile()
-    threeRenderer?.triggerRecoil(myPlayerId.value)
+    threeRenderer?.triggerMissileLaunch(myPlayerId.value)
   }
 
   let fire = false

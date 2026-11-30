@@ -490,7 +490,9 @@ function detonateMissile(game, room, b, hitCol, hitRow) {
         }
       } else if (tile === TILE_BASE_BLUE || tile === TILE_BASE_RED) {
         const eagleTeam = tile === TILE_BASE_BLUE ? 'blue' : 'red';
-        if (b.team !== eagleTeam) {
+        // Only destroy the eagle on orthogonal/direct blast (not diagonally through a corner fort wall)
+        const manhattan = Math.abs(r - centerRow) + Math.abs(c - centerCol);
+        if (b.team !== eagleTeam && manhattan <= 1) {
           destroyEagle(game, eagleTeam);
           pushEvent(game, {
             type: 'explosion',

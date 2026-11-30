@@ -119,6 +119,28 @@ export class TankThreeRenderer {
   private tankMeshes: Map<string, TankMeshEntry> = new Map()
   private dropMeshes: Map<number, THREE.Group> = new Map()
   private bulletMeshes: THREE.Group[] = []
+  private missileMeshes: {
+    group: THREE.Group
+    bodyPivot: THREE.Group
+    flameOuter: THREE.Mesh
+    flameInner: THREE.Mesh
+    flameHalo: THREE.Mesh
+  }[] = []
+  private trailPool: {
+    mesh: THREE.Mesh
+    mat: THREE.MeshBasicMaterial
+    active: boolean
+    vx: number
+    vy: number
+    vz: number
+    life: number
+    maxLife: number
+    startScale: number
+    endScale: number
+    isEmber: boolean
+  }[] = []
+  private trailCursor = 0
+  private frameCounter = 0
   private bulletLight?: THREE.PointLight
   private impactLight?: THREE.PointLight
   private impactLightLife = 0
@@ -160,6 +182,14 @@ export class TankThreeRenderer {
   private geoSparkBox: THREE.BoxGeometry
   private geoSparkDodec: THREE.DodecahedronGeometry
   private geoSmoke: THREE.IcosahedronGeometry
+  private geoMissileBody: THREE.CylinderGeometry
+  private geoMissileNose: THREE.ConeGeometry
+  private geoMissileBand: THREE.CylinderGeometry
+  private geoMissileNozzle: THREE.CylinderGeometry
+  private geoMissileFin: THREE.BoxGeometry
+  private geoFlameOuter: THREE.ConeGeometry
+  private geoFlameInner: THREE.ConeGeometry
+  private geoFlameHalo: THREE.SphereGeometry
 
   private matGround: THREE.MeshStandardMaterial
   private matBrick: THREE.MeshStandardMaterial
@@ -172,6 +202,14 @@ export class TankThreeRenderer {
   private matEagleBlue: THREE.MeshStandardMaterial
   private matEagleRed: THREE.MeshStandardMaterial
   private matEagleBroken: THREE.MeshStandardMaterial
+  private matMissileBody: THREE.MeshStandardMaterial
+  private matMissileNose: THREE.MeshStandardMaterial
+  private matMissileBand: THREE.MeshBasicMaterial
+  private matMissileFin: THREE.MeshStandardMaterial
+  private matMissileNozzle: THREE.MeshStandardMaterial
+  private matFlameOuter: THREE.MeshBasicMaterial
+  private matFlameInner: THREE.MeshBasicMaterial
+  private matFlameHalo: THREE.MeshBasicMaterial
 
   private tileMeshes = new Map<string, { tile: number; obj: THREE.Object3D }>()
   private lastEagleBlue: boolean | null = null
@@ -317,6 +355,54 @@ export class TankThreeRenderer {
       metalness: 0.15
     })
 
+    // Shared Tactical Missile & Beacon Materials (zero per-spawn allocation)
+    this.matMissileBody = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.24,
+      metalness: 0.78
+    })
+    this.matMissileNose = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xdc2626,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+      metalness: 0.45
+    })
+    this.matMissileBand = new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    this.matMissileFin = new THREE.MeshStandardMaterial({
+      color: 0xf97316,
+      emissive: 0xc2410c,
+      emissiveIntensity: 0.35,
+      roughness: 0.3,
+      metalness: 0.65
+    })
+    this.matMissileNozzle = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.35,
+      metalness: 0.85
+    })
+    this.matFlameOuter = new THREE.MeshBasicMaterial({
+      color: 0xf97316,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+    this.matFlameInner = new THREE.MeshBasicMaterial({
+      color: 0xfef9c3,
+      transparent: true,
+      opacity: 0.98,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+    this.matFlameHalo = new THREE.MeshBasicMaterial({
+      color: 0xfb923c,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+
     // 6. Ground Plate & Border Curbs
     this.setupGround()
 
@@ -340,6 +426,22 @@ export class TankThreeRenderer {
     this.geoSparkDodec = new THREE.DodecahedronGeometry(1.5)
     this.geoSmoke = new THREE.IcosahedronGeometry(2.4, 1)
 
+    // Shared 3D Missile & Drop Geometries (oriented along -Z forward)
+    this.geoMissileBody = new THREE.CylinderGeometry(1.5, 1.7, 10.2, 10)
+    this.geoMissileBody.rotateX(-Math.PI / 2)
+    this.geoMissileNose = new THREE.ConeGeometry(1.5, 4.4, 10)
+    this.geoMissileNose.rotateX(-Math.PI / 2)
+    this.geoMissileBand = new THREE.CylinderGeometry(1.62, 1.62, 1.4, 10)
+    this.geoMissileBand.rotateX(-Math.PI / 2)
+    this.geoMissileNozzle = new THREE.CylinderGeometry(1.2, 1.75, 2.0, 10)
+    this.geoMissileNozzle.rotateX(-Math.PI / 2)
+    this.geoMissileFin = new THREE.BoxGeometry(0.4, 2.8, 3.4)
+    this.geoFlameOuter = new THREE.ConeGeometry(2.0, 9.5, 8)
+    this.geoFlameOuter.rotateX(Math.PI / 2)
+    this.geoFlameInner = new THREE.ConeGeometry(1.0, 6.0, 8)
+    this.geoFlameInner.rotateX(Math.PI / 2)
+    this.geoFlameHalo = new THREE.SphereGeometry(3.2, 8, 8)
+
     // 8. Groups
     this.mapGroup = new THREE.Group()
     this.eagleGroup = new THREE.Group()
@@ -361,6 +463,32 @@ export class TankThreeRenderer {
 
     this.impactLight = new THREE.PointLight(0xffedd5, 0, 110, 0)
     this.scene.add(this.impactLight)
+
+    // Pre-allocated zero-GC trail puff pool (48 lightweight puffs reused via ring buffer)
+    for (let i = 0; i < 48; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false
+      })
+      const mesh = new THREE.Mesh(this.geoSmoke, mat)
+      mesh.visible = false
+      this.fxGroup.add(mesh)
+      this.trailPool.push({
+        mesh,
+        mat,
+        active: false,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        life: 0,
+        maxLife: 16,
+        startScale: 0.6,
+        endScale: 1.5,
+        isEmber: false
+      })
+    }
   }
 
   private setupLighting() {
@@ -1169,8 +1297,29 @@ export class TankThreeRenderer {
       maxScale: isMissile ? 24.0 : isBig ? 8.5 : 4.5
     })
 
+    // Secondary bright inner pressure ring for missile detonation
+    if (isMissile) {
+      const innerRingMat = new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+      const innerRing = new THREE.Mesh(this.geoRingSmall, innerRingMat)
+      innerRing.position.set(worldX, 2.2, worldZ)
+      this.fxGroup.add(innerRing)
+      this.shockwaves.push({
+        mesh: innerRing,
+        life: 0,
+        maxLife: 20,
+        maxScale: 18.0
+      })
+    }
+
     // 4. Flying 3D Sparks & Debris Chunks (optimized count & shared geometry)
-    const sparkCount = isMissile ? 18 : isBig ? 8 : 4
+    const sparkCount = isMissile ? 14 : isBig ? 8 : 4
     for (let k = 0; k < sparkCount; k++) {
       const isBrickChip = kind === 'brick' && k % 2 === 0
       const puffGeo = isBrickChip ? this.geoSparkBox : this.geoSparkDodec
@@ -1361,8 +1510,15 @@ export class TankThreeRenderer {
     }
     this.prevBullets = bullets.map((b) => ({ x: b.x, y: b.y, dir: b.dir, team: b.team }))
 
-    // 4. Update Bullets (High-visibility glowing plasma tracers with tail halo)
-    while (this.bulletMeshes.length < bullets.length) {
+    // 4. Update Bullets & Dedicated 3D Tactical Missiles
+    const normalBullets: RenderBullet3D[] = []
+    const missileBullets: RenderBullet3D[] = []
+    for (const b of bullets) {
+      if (b.m) missileBullets.push(b)
+      else normalBullets.push(b)
+    }
+
+    while (this.bulletMeshes.length < normalBullets.length) {
       const bGroup = new THREE.Group()
 
       // Bright white-hot core
@@ -1387,97 +1543,114 @@ export class TankThreeRenderer {
 
     for (let i = 0; i < this.bulletMeshes.length; i++) {
       const bGroup = this.bulletMeshes[i]!
-      if (i < bullets.length) {
-        const b = bullets[i]!
+      if (i < normalBullets.length) {
+        const b = normalBullets[i]!
         bGroup.visible = true
         bGroup.position.set(b.x + 3 - HALF_WORLD, 6, b.y + 3 - HALF_WORLD)
         bGroup.rotation.y = dirToAngle(b.dir)
-        if (b.m) {
-          bGroup.scale.set(1.7, 1.7, 1.7)
-        } else {
-          bGroup.scale.set(1.0, 1.0, 1.0)
-        }
-
-        // Point light on first bullet for room illumination
-        if (i === 0 && this.bulletLight) {
-          this.bulletLight.position.copy(bGroup.position)
-          this.bulletLight.position.y += 5
-          this.bulletLight.intensity = b.m ? 5.5 : 3.2
-        }
       } else {
         bGroup.visible = false
       }
     }
-    if (bullets.length === 0 && this.bulletLight) {
-      this.bulletLight.intensity = 0
+
+    // Dedicated sleek 3D tactical missiles with spinning fins, flickering thruster, and zero-GC contrail
+    while (this.missileMeshes.length < missileBullets.length) {
+      const mEntry = this.createFlyingMissileMesh()
+      this.bulletsGroup.add(mEntry.group)
+      this.missileMeshes.push(mEntry)
     }
 
-    // 4.5 Update Item Drops (Rotating 3D Missiles on glowing launch pads)
+    this.frameCounter++
+    for (let i = 0; i < this.missileMeshes.length; i++) {
+      const mEntry = this.missileMeshes[i]!
+      if (i < missileBullets.length) {
+        const b = missileBullets[i]!
+        const worldX = b.x + 5 - HALF_WORLD
+        const worldZ = b.y + 5 - HALF_WORLD
+        mEntry.group.visible = true
+        mEntry.group.position.set(worldX, 8.2, worldZ)
+        mEntry.group.rotation.y = dirToAngle(b.dir)
+
+        // Spin missile fuselage + fins along its flight axis
+        mEntry.bodyPivot.rotation.z += 0.22
+
+        // Flicker dual-layer thruster flame
+        const flicker = 0.82 + Math.sin(this.animClock * 58 + i * 2.1) * 0.28
+        mEntry.flameOuter.scale.set(0.92 + flicker * 0.14, 0.92 + flicker * 0.14, flicker)
+        mEntry.flameInner.scale.set(0.95, 0.95, 0.78 + flicker * 0.35)
+        mEntry.flameHalo.scale.setScalar(0.88 + flicker * 0.25)
+
+        // Spawn pooled smoke & ember contrail every 2nd frame (0 allocations)
+        if (this.frameCounter % 2 === 0) {
+          const backDx = b.dir === 1 ? -1 : b.dir === 3 ? 1 : 0
+          const backDz = b.dir === 2 ? -1 : b.dir === 0 ? 1 : 0
+          const tailX = worldX + backDx * 8.5
+          const tailZ = worldZ + backDz * 8.5
+          this.spawnTrailPuff(
+            tailX + (Math.random() - 0.5) * 1.4,
+            7.8 + (Math.random() - 0.5) * 1.0,
+            tailZ + (Math.random() - 0.5) * 1.4,
+            backDx * 0.45 + (Math.random() - 0.5) * 0.35,
+            0.22 + Math.random() * 0.2,
+            backDz * 0.45 + (Math.random() - 0.5) * 0.35,
+            false,
+            18,
+            0.48,
+            1.65
+          )
+          this.spawnTrailPuff(
+            tailX,
+            8.0,
+            tailZ,
+            backDx * 1.1 + (Math.random() - 0.5) * 0.6,
+            (Math.random() - 0.5) * 0.4,
+            backDz * 1.1 + (Math.random() - 0.5) * 0.6,
+            true,
+            10,
+            0.35,
+            0.08
+          )
+        }
+      } else {
+        mEntry.group.visible = false
+      }
+    }
+
+    // Dynamic bullet/missile light: prioritize fiery missile glow over normal bullets
+    if (this.bulletLight) {
+      if (missileBullets.length > 0) {
+        const m0 = this.missileMeshes[0]!
+        this.bulletLight.color.setHex(0xff6b2b)
+        this.bulletLight.position.set(m0.group.position.x, m0.group.position.y + 5, m0.group.position.z)
+        this.bulletLight.intensity = 7.5
+      } else if (normalBullets.length > 0) {
+        const b0 = this.bulletMeshes[0]!
+        this.bulletLight.color.setHex(0xfef08a)
+        this.bulletLight.position.set(b0.position.x, b0.position.y + 5, b0.position.z)
+        this.bulletLight.intensity = 3.2
+      } else {
+        this.bulletLight.intensity = 0
+      }
+    }
+
+    // 4.5 Update Item Drops (Big, clean rotating 3D missile pickup)
     const activeDropIds = new Set<number>()
     const nowMs = performance.now()
     for (const d of drops) {
       activeDropIds.add(d.id)
       let dGroup = this.dropMeshes.get(d.id)
       if (!dGroup) {
-        dGroup = new THREE.Group()
-
-        // Glowing platform base
-        const baseMat = new THREE.MeshBasicMaterial({
-          color: 0xfacc15,
-          transparent: true,
-          opacity: 0.85
-        })
-        const base = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 4.8, 0.7, 16), baseMat)
-        base.position.y = 0.35
-        dGroup.add(base)
-
-        // Vertical Rocket Body
-        const bodyMat = new THREE.MeshStandardMaterial({
-          color: 0x334155,
-          roughness: 0.3,
-          metalness: 0.7
-        })
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 7.0, 12), bodyMat)
-        body.position.y = 4.8
-        dGroup.add(body)
-
-        // Red warhead nose cone with bright emissive glow
-        const noseMat = new THREE.MeshStandardMaterial({
-          color: 0xef4444,
-          emissive: 0xef4444,
-          emissiveIntensity: 0.85,
-          roughness: 0.2,
-          metalness: 0.4
-        })
-        const nose = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.4, 12), noseMat)
-        nose.position.y = 9.9
-        dGroup.add(nose)
-
-        // Golden band with emissive glow
-        const bandMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 })
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(1.58, 1.58, 1.2, 12), bandMat)
-        band.position.y = 5.0
-        dGroup.add(band)
-
-        // 4 Tail fins
-        const finMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35 })
-        for (let fi = 0; fi < 4; fi++) {
-          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.2, 1.8), finMat)
-          fin.rotation.y = (fi * Math.PI) / 2
-          fin.position.set(0, 2.5, 0)
-          dGroup.add(fin)
-        }
-
+        dGroup = this.createMissileDropMesh()
         this.dropsGroup.add(dGroup)
         this.dropMeshes.set(d.id, dGroup)
       }
 
       dGroup.position.set(
         d.x + 8 - HALF_WORLD,
-        2.0 + Math.sin(nowMs * 0.004 + d.id) * 1.5,
+        11.5 + Math.sin(nowMs * 0.0045 + d.id) * 2.0,
         d.y + 8 - HALF_WORLD
       )
-      dGroup.rotation.y += 0.03
+      dGroup.rotation.y += 0.035
     }
 
     // Clean up stale drops
@@ -1559,8 +1732,154 @@ export class TankThreeRenderer {
       }
     }
 
+    // Update pooled contrail & launch backblast puffs (0 allocations)
+    for (let i = 0; i < this.trailPool.length; i++) {
+      const p = this.trailPool[i]!
+      if (!p.active) continue
+      p.life++
+      if (p.life >= p.maxLife) {
+        p.active = false
+        p.mesh.visible = false
+        continue
+      }
+      const progress = p.life / p.maxLife
+      p.mesh.position.x += p.vx
+      p.mesh.position.y += p.vy
+      p.mesh.position.z += p.vz
+      p.vx *= 0.94
+      p.vz *= 0.94
+      const s = p.startScale + (p.endScale - p.startScale) * progress
+      p.mesh.scale.setScalar(s)
+      if (p.isEmber) {
+        p.mat.opacity = Math.max(0, (1 - progress) * 0.95)
+      } else {
+        // Transition warm fiery ignition smoke -> dark tactical smoke as it expands
+        if (progress < 0.28) {
+          p.mat.color.setHex(0xfb923c)
+        } else if (progress < 0.55) {
+          p.mat.color.setHex(0x94a3b8)
+        } else {
+          p.mat.color.setHex(0x475569)
+        }
+        p.mat.opacity = Math.max(0, (1 - progress) * 0.58)
+      }
+    }
+
     // Render bright 3D Scene directly
     this.renderer.render(this.scene, this.camera)
+  }
+
+  private createFlyingMissileMesh() {
+    const group = new THREE.Group()
+    const bodyPivot = new THREE.Group()
+
+    const body = new THREE.Mesh(this.geoMissileBody, this.matMissileBody)
+    bodyPivot.add(body)
+
+    const nose = new THREE.Mesh(this.geoMissileNose, this.matMissileNose)
+    nose.position.z = -7.3
+    bodyPivot.add(nose)
+
+    const band = new THREE.Mesh(this.geoMissileBand, this.matMissileBand)
+    band.position.z = -3.4
+    bodyPivot.add(band)
+
+    const nozzle = new THREE.Mesh(this.geoMissileNozzle, this.matMissileNozzle)
+    nozzle.position.z = 5.6
+    bodyPivot.add(nozzle)
+
+    // 4 swept cross fins around the rear fuselage
+    for (let f = 0; f < 4; f++) {
+      const finHolder = new THREE.Group()
+      finHolder.rotation.z = (f * Math.PI) / 2
+      const fin = new THREE.Mesh(this.geoMissileFin, this.matMissileFin)
+      fin.position.set(0, 1.9, 3.6)
+      finHolder.add(fin)
+      bodyPivot.add(finHolder)
+    }
+
+    group.add(bodyPivot)
+
+    // Dual-layer glowing thruster flame behind the nozzle (+Z)
+    const flameOuter = new THREE.Mesh(this.geoFlameOuter, this.matFlameOuter)
+    flameOuter.position.z = 11.0
+    group.add(flameOuter)
+
+    const flameInner = new THREE.Mesh(this.geoFlameInner, this.matFlameInner)
+    flameInner.position.z = 9.2
+    group.add(flameInner)
+
+    const flameHalo = new THREE.Mesh(this.geoFlameHalo, this.matFlameHalo)
+    flameHalo.position.z = 7.4
+    group.add(flameHalo)
+
+    return { group, bodyPivot, flameOuter, flameInner, flameHalo }
+  }
+
+  private createMissileDropMesh() {
+    const group = new THREE.Group()
+    // Big, bold tilted 3D missile pickup — super visible without cluttered rings or beams
+    const tilt = new THREE.Group()
+    tilt.rotation.x = Math.PI / 2 - 0.38
+    tilt.scale.setScalar(1.55)
+
+    const body = new THREE.Mesh(this.geoMissileBody, this.matMissileBody)
+    tilt.add(body)
+
+    const nose = new THREE.Mesh(this.geoMissileNose, this.matMissileNose)
+    nose.position.z = -7.3
+    tilt.add(nose)
+
+    const band = new THREE.Mesh(this.geoMissileBand, this.matMissileBand)
+    band.position.z = -3.4
+    tilt.add(band)
+
+    const nozzle = new THREE.Mesh(this.geoMissileNozzle, this.matMissileNozzle)
+    nozzle.position.z = 5.6
+    tilt.add(nozzle)
+
+    for (let f = 0; f < 4; f++) {
+      const finHolder = new THREE.Group()
+      finHolder.rotation.z = (f * Math.PI) / 2
+      const fin = new THREE.Mesh(this.geoMissileFin, this.matMissileFin)
+      fin.position.set(0, 1.9, 3.6)
+      finHolder.add(fin)
+      tilt.add(finHolder)
+    }
+
+    group.add(tilt)
+    return group
+  }
+
+  private spawnTrailPuff(
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    isEmber: boolean,
+    maxLife: number,
+    startScale: number,
+    endScale: number
+  ) {
+    const p = this.trailPool[this.trailCursor]!
+    this.trailCursor = (this.trailCursor + 1) % this.trailPool.length
+    p.active = true
+    p.vx = vx
+    p.vy = vy
+    p.vz = vz
+    p.life = 0
+    p.maxLife = maxLife
+    p.startScale = startScale
+    p.endScale = endScale
+    p.isEmber = isEmber
+    p.mat.color.setHex(isEmber ? 0xfef08a : 0xfb923c)
+    p.mat.blending = isEmber ? THREE.AdditiveBlending : THREE.NormalBlending
+    p.mat.opacity = isEmber ? 0.95 : 0.6
+    p.mesh.position.set(x, y, z)
+    p.mesh.scale.setScalar(startScale)
+    p.mesh.visible = true
   }
 
   public resize(width: number, height: number) {
@@ -1583,12 +1902,77 @@ export class TankThreeRenderer {
     }
   }
 
+  public triggerMissileLaunch(tankId: string) {
+    if (this.isDisposed) return
+    const entry = this.tankMeshes.get(tankId)
+    if (!entry) return
+    entry.recoil = 5.4
+
+    const tx = entry.group.position.x
+    const tz = entry.group.position.z
+    const rotY = entry.currentRotY
+    // Forward is -Z rotated by rotY; backblast shoots opposite (+Z rotated by rotY)
+    const backX = Math.sin(rotY)
+    const backZ = Math.cos(rotY)
+
+    // Brief fiery launch light flash
+    if (this.impactLight) {
+      this.impactLight.color.setHex(0xf97316)
+      this.impactLight.position.set(tx, 14, tz)
+      this.impactLight.intensity = 6.5
+      this.impactLightLife = 9
+    }
+
+    // Crisp golden launch shockwave ring on the ground
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+    const ringMesh = new THREE.Mesh(this.geoRingSmall, ringMat)
+    ringMesh.position.set(tx, 1.4, tz)
+    this.fxGroup.add(ringMesh)
+    this.shockwaves.push({
+      mesh: ringMesh,
+      life: 0,
+      maxLife: 14,
+      maxScale: 5.5
+    })
+
+    // 7 pooled backblast smoke & ember puffs (0 allocations)
+    for (let k = 0; k < 7; k++) {
+      const spread = (Math.random() - 0.5) * 1.4
+      const spd = 1.0 + Math.random() * 1.4
+      const isEmber = k < 3
+      this.spawnTrailPuff(
+        tx + backX * 7 + (Math.random() - 0.5) * 3,
+        8.5 + Math.random() * 2,
+        tz + backZ * 7 + (Math.random() - 0.5) * 3,
+        backX * spd + backZ * spread,
+        0.35 + Math.random() * 0.45,
+        backZ * spd - backX * spread,
+        isEmber,
+        isEmber ? 12 : 20,
+        isEmber ? 0.5 : 0.75,
+        isEmber ? 0.1 : 2.1
+      )
+    }
+  }
+
   public dispose() {
     this.isDisposed = true
     for (const [, grp] of this.dropMeshes) {
       this.dropsGroup.remove(grp)
     }
     this.dropMeshes.clear()
+    for (const p of this.trailPool) {
+      this.fxGroup.remove(p.mesh)
+      p.mat.dispose()
+    }
+    this.trailPool.length = 0
     this.renderer.dispose()
     this.geoBoxTile.dispose()
     this.geoBrickPart.dispose()
@@ -1606,6 +1990,14 @@ export class TankThreeRenderer {
     this.geoSparkBox.dispose()
     this.geoSparkDodec.dispose()
     this.geoSmoke.dispose()
+    this.geoMissileBody.dispose()
+    this.geoMissileNose.dispose()
+    this.geoMissileBand.dispose()
+    this.geoMissileNozzle.dispose()
+    this.geoMissileFin.dispose()
+    this.geoFlameOuter.dispose()
+    this.geoFlameInner.dispose()
+    this.geoFlameHalo.dispose()
     this.matGround.dispose()
     this.matBrick.dispose()
     this.matSteel.dispose()
@@ -1617,6 +2009,14 @@ export class TankThreeRenderer {
     this.matEagleBlue.dispose()
     this.matEagleRed.dispose()
     this.matEagleBroken.dispose()
+    this.matMissileBody.dispose()
+    this.matMissileNose.dispose()
+    this.matMissileBand.dispose()
+    this.matMissileFin.dispose()
+    this.matMissileNozzle.dispose()
+    this.matFlameOuter.dispose()
+    this.matFlameInner.dispose()
+    this.matFlameHalo.dispose()
     this.waterNormalTex.dispose()
     this.sharedTrackTex.dispose()
   }
