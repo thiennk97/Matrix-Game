@@ -12,9 +12,6 @@
         <span class="pill-item active">
           <LucideShield class="icon" /> BATTLE CITY 1990
         </span>
-        <NuxtLink to="/tank-v2" class="pill-item">
-          <LucideCrosshair class="icon" /> TANK V2 FPS
-        </NuxtLink>
         <NuxtLink to="/caro" class="pill-item">
           <LucideSwords class="icon" /> CỜ CARO ONLINE
         </NuxtLink>
@@ -31,7 +28,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
-import { LucideArrowLeft, LucideGrid3x3, LucideShield, LucideCrosshair, LucideSwords, LucideLoader2 } from '@lucide/vue'
+import { LucideArrowLeft, LucideGrid3x3, LucideShield, LucideSwords, LucideLoader2 } from '@lucide/vue'
 import TankLobby from '~/components/tank/TankLobby.vue'
 import TankPvPGame from '~/components/tank/TankPvPGame.vue'
 import { useTankSocket } from '~/composables/useTankSocket'

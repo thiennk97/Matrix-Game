@@ -2,7 +2,6 @@ import { Server as ColyseusServer, createNodeMatchmakingMiddleware, matchMaker }
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { setTransport } from '@colyseus/core/Transport';
 import { TankColyseusRoom } from './TankRoom.js';
-import { TankV2ColyseusRoom } from './TankV2Room.js';
 
 let gameServer = null;
 
@@ -22,20 +21,15 @@ export async function setupColyseus(app, httpServer) {
 
   gameServer = new ColyseusServer({ transport });
 
-  // 3. Define Tank rooms with matchmaking filtered by roomCode
+  // 3. Define Tank room with matchmaking filtered by roomCode
   gameServer
     .define('tank_room', TankColyseusRoom)
     .filterBy(['roomCode'])
     .enableRealtimeListing();
 
-  gameServer
-    .define('tank_v2_room', TankV2ColyseusRoom)
-    .filterBy(['roomCode'])
-    .enableRealtimeListing();
-
   await matchMaker.accept();
 
-  // 4. REST endpoints for tank lobby room listings
+  // 4. REST endpoint for tank lobby room listing
   app.get('/api/tank/rooms', async (req, res) => {
     try {
       const rooms = await matchMaker.query({ name: 'tank_room' });
@@ -49,19 +43,6 @@ export async function setupColyseus(app, httpServer) {
     }
   });
 
-  app.get('/api/tank-v2/rooms', async (req, res) => {
-    try {
-      const rooms = await matchMaker.query({ name: 'tank_v2_room' });
-      const available = rooms
-        .filter((r) => r.metadata && r.metadata.status === 'LOBBY')
-        .map((r) => r.metadata);
-      res.json({ ok: true, rooms: available });
-    } catch (err) {
-      console.error('Failed to query tank v2 rooms:', err);
-      res.status(500).json({ ok: false, error: err.message });
-    }
-  });
-
-  console.log('⚡ Colyseus Server initialized successfully on shared HTTP server (tank_room & tank_v2_room defined).');
+  console.log('⚡ Colyseus Server initialized successfully on shared HTTP server (tank_room defined).');
   return gameServer;
 }

@@ -89,45 +89,6 @@
         </div>
       </NuxtLink>
 
-      <!-- Game 2b: Tank V2 FPS 360° -->
-      <NuxtLink to="/tank-v2" class="portal-game-card tank-v2-card">
-        <div class="card-glow-bg tank-v2-glow"></div>
-        <div class="card-header-row">
-          <div class="game-badge tank-v2-badge">3D FPS 360° MỚI</div>
-          <span class="player-capacity">1–6 Người + Bot</span>
-        </div>
-
-        <div class="card-visual-center">
-          <div class="visual-icon-box tank-v2-box">
-            <svg class="tank-v2-icon" viewBox="0 0 52 52" aria-hidden="true">
-              <circle cx="26" cy="26" r="18" fill="none" stroke="#fb923c" stroke-width="2" stroke-dasharray="6 4" />
-              <circle cx="26" cy="26" r="7" fill="none" stroke="#38bdf8" stroke-width="2" />
-              <line x1="26" y1="4" x2="26" y2="14" stroke="#fb923c" stroke-width="2.2" stroke-linecap="round" />
-              <line x1="26" y1="38" x2="26" y2="48" stroke="#fb923c" stroke-width="2.2" stroke-linecap="round" />
-              <line x1="4" y1="26" x2="14" y2="26" stroke="#fb923c" stroke-width="2.2" stroke-linecap="round" />
-              <line x1="38" y1="26" x2="48" y2="26" stroke="#fb923c" stroke-width="2.2" stroke-linecap="round" />
-              <circle cx="26" cy="26" r="2.5" fill="#ef4444" />
-            </svg>
-          </div>
-          <h2 class="game-title">TANK V2: IRON SIGHT</h2>
-          <p class="game-summary">
-            Bắn xe tăng 3D góc nhìn thứ nhất thực thụ! Lái WASD, xoay tháp pháo 360° &amp; bắn bằng chuột, ống ngắm Sniper Zoom, radar minimap và AI Bot đấu solo/PvP.
-          </p>
-        </div>
-
-        <div class="card-tags-list">
-          <span class="portal-tag">FPS 360° Chuột</span>
-          <span class="portal-tag">Sniper Zoom</span>
-          <span class="portal-tag">PvP &amp; AI Bot</span>
-        </div>
-
-        <div class="card-footer-action">
-          <span class="enter-btn-text tank-v2-btn-text">
-            VÀO SẢNH TANK V2 <LucideArrowRight class="icon" />
-          </span>
-        </div>
-      </NuxtLink>
-
       <!-- Game 3: Cờ Caro Online -->
       <NuxtLink to="/caro" class="portal-game-card caro-card">
         <div class="card-glow-bg caro-glow"></div>
@@ -262,7 +223,7 @@ import { LucideArrowRight } from '@lucide/vue'
 
 .portal-games-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: var(--space-5);
   width: 100%;
 }
@@ -292,28 +253,6 @@ import { LucideArrowRight } from '@lucide/vue'
   transform: translateY(-6px);
   border-color: rgba(249, 115, 22, 0.6);
   box-shadow: 0 16px 40px rgba(249, 115, 22, 0.2);
-}
-
-.tank-v2-card:hover {
-  transform: translateY(-6px);
-  border-color: rgba(251, 146, 60, 0.75);
-  box-shadow: 0 16px 40px rgba(249, 115, 22, 0.3);
-}
-
-.tank-v2-badge {
-  background: rgba(249, 115, 22, 0.2);
-  color: #fb923c;
-  border: 1px solid rgba(249, 115, 22, 0.55);
-}
-
-.tank-v2-icon {
-  width: 3.4rem;
-  height: 3.4rem;
-  filter: drop-shadow(0 0 8px rgba(249, 115, 22, 0.45));
-}
-
-.tank-v2-btn-text {
-  color: #fb923c;
 }
 
 .caro-card:hover {
