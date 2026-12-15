@@ -20,6 +20,7 @@ import {
 } from '../state/roomManager.js';
 import { registerTankSocketHandlers, handleTankDisconnect } from './tankSocketHandler.js';
 import { registerCaroSocketHandlers, handleCaroDisconnect } from './caroSocketHandler.js';
+import { registerSaltlineSocketHandlers, handleSaltlineDisconnect } from './saltlineSocketHandler.js';
 
 const MAX_CHAT_LENGTH = 100;
 const MAX_PLAYER_NAME_LENGTH = 24;
@@ -128,6 +129,7 @@ export function registerSocketHandlers(io) {
     console.log(`🟢 Client connected: ${socket.id}`);
     registerTankSocketHandlers(io, socket);
     registerCaroSocketHandlers(io, socket);
+    registerSaltlineSocketHandlers(io, socket);
 
     socket.on('list_rooms', async (data, ack) => {
       try {
@@ -594,6 +596,7 @@ export function registerSocketHandlers(io) {
       console.log(`🔴 Client disconnected: ${socket.id}`);
       handleTankDisconnect(io, socket);
       handleCaroDisconnect(io, socket);
+      handleSaltlineDisconnect(io, socket);
       const session = socketToPlayerMap.get(socket.id);
       if (session) {
         socketToPlayerMap.delete(socket.id);

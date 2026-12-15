@@ -17,3 +17,36 @@ export const WORLD_SIZE = MAP_SIZE * TILE_SIZE
 export const TANK_SIZE = 28
 export const BULLET_SIZE = 6
 export const FORT_MAX_HP = 12
+
+export const PVP_MAP_NAMES = [
+  'Pháo Đài Cổ',
+  'Rừng Rậm Phục Kích',
+  'Mê Cung Thép',
+  'Độc Đạo Qua Sông',
+  'Lưỡng Cầu Huyết Chiến',
+  'Đại Địa Đạo - Vạn Gạch',
+  'Bàn Cờ Chiến Thuật',
+  'Song Đảo Sinh Tử',
+  'Đấu Trường Đẫm Máu',
+  'Ngã Ba Lửa',
+  'Chiến Hào Song Song',
+  'Trọng Trấn Bất Khả Xâm Phạm',
+  'Kim Cương Lửa',
+  'Ba Cầu Vượt Sông',
+  'Mê Cung Xoắn Ốc',
+  'Rừng Ma Ám',
+  'Hành Lang Tử Thần',
+  'Thập Tự Chiến',
+  'Tam Giác Quỷ',
+  'Hồ Trung Tâm',
+  'Quần Đảo Thép',
+  'Bão Gạch',
+  'Cổng Địa Ngục',
+  'Ma Trận Cột',
+  'Sa Mạc Lửa',
+  'Dòng Sông Zigzag',
+  'Pháo Đài Kép',
+  'Vòng Xoáy Tử Thần',
+  'Đảo Hoang Hỗn Loạn',
+  'Hang Ổ Quái Vật'
+]
