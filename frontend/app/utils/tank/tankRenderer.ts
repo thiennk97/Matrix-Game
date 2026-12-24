@@ -50,7 +50,7 @@ const BULLET_TRAVEL: Record<number, [number, number]> = { 0: [0, -1], 1: [1, 0],
 
 export function drawBullet(c: CanvasRenderingContext2D, b: RenderBullet) {
   if (b.m) {
-    // 2D Missile rocket with fiery exhaust plume
+    // 2D Chubby Nuclear Bomb ("Fat Man") with fiery exhaust plume
     const cx = b.x + 3
     const cy = b.y + 3
     c.save()
@@ -58,51 +58,53 @@ export function drawBullet(c: CanvasRenderingContext2D, b: RenderBullet) {
     const angle = b.dir === 0 ? 0 : b.dir === 1 ? Math.PI / 2 : b.dir === 2 ? Math.PI : -Math.PI / 2
     c.rotate(angle)
 
-    // Flame exhaust plume
-    const flicker = Math.random() * 4 + 6
-    c.fillStyle = 'rgba(249, 115, 22, 0.75)'
+    // Fiery exhaust plume
+    const flicker = Math.random() * 4.5 + 7.5
+    c.fillStyle = 'rgba(249, 115, 22, 0.85)'
     c.beginPath()
-    c.moveTo(-3, 4)
-    c.lineTo(3, 4)
-    c.lineTo(0, 4 + flicker)
+    c.moveTo(-4, 6.5)
+    c.lineTo(4, 6.5)
+    c.lineTo(0, 6.5 + flicker)
     c.closePath()
     c.fill()
 
     c.fillStyle = '#fef08a'
     c.beginPath()
-    c.moveTo(-1.5, 4)
-    c.lineTo(1.5, 4)
-    c.lineTo(0, 4 + flicker * 0.6)
+    c.moveTo(-2, 6.5)
+    c.lineTo(2, 6.5)
+    c.lineTo(0, 6.5 + flicker * 0.62)
     c.closePath()
     c.fill()
 
-    // Rocket body
-    c.fillStyle = '#334155'
-    c.fillRect(-2.5, -4, 5, 8)
+    // Fat Man box tail stabilizer shroud & fins
+    c.fillStyle = '#f59e0b'
+    c.fillRect(-5.8, 3.8, 11.6, 3.2)
+    c.fillStyle = '#b45309'
+    c.fillRect(-4.4, 4.4, 8.8, 2.0)
 
-    // Red nose cone
+    // Plump oval nuclear bomb casing
+    c.fillStyle = '#334155'
+    c.beginPath()
+    c.ellipse(0, -1.5, 5.2, 6.8, 0, 0, Math.PI * 2)
+    c.fill()
+
+    // Glowing red rounded warhead nose dome
     c.fillStyle = '#ef4444'
     c.beginPath()
-    c.moveTo(-2.5, -4)
-    c.lineTo(2.5, -4)
-    c.lineTo(0, -9)
+    c.ellipse(0, -4.6, 4.1, 3.8, 0, Math.PI, Math.PI * 2)
     c.closePath()
     c.fill()
 
-    // Fins
-    c.fillStyle = '#f59e0b'
-    c.beginPath()
-    c.moveTo(-2.5, 2)
-    c.lineTo(-5, 4)
-    c.lineTo(-2.5, 4)
-    c.closePath()
-    c.fill()
+    // Detonator contact tip
+    c.fillStyle = '#0f172a'
+    c.fillRect(-0.9, -9.4, 1.8, 1.5)
 
+    // High-contrast yellow radiation hazard band across belly
+    c.fillStyle = '#facc15'
+    c.fillRect(-5.1, -2.2, 10.2, 2.6)
+    c.fillStyle = '#0f172a'
     c.beginPath()
-    c.moveTo(2.5, 2)
-    c.lineTo(5, 4)
-    c.lineTo(2.5, 4)
-    c.closePath()
+    c.arc(0, -0.9, 1.0, 0, Math.PI * 2)
     c.fill()
 
     c.restore()
@@ -176,27 +178,35 @@ export function drawDrop(c: CanvasRenderingContext2D, drop: RenderDrop) {
     c.fill()
   }
 
-  // 5. Rotating angled missile pickup icon
+  // 5. Rotating angled chunky nuclear bomb pickup icon
   c.save()
   c.translate(cx, cy)
   c.rotate(Math.PI / 4)
 
-  c.fillStyle = '#0f172a'
-  c.fillRect(-2.5, -6, 5, 12)
+  // Tail stabilizer shroud
+  c.fillStyle = '#f59e0b'
+  c.fillRect(-5.2, 4.2, 10.4, 3.0)
+
+  // Plump nuclear bomb body
+  c.fillStyle = '#1e293b'
+  c.beginPath()
+  c.ellipse(0, -1, 5.0, 6.8, 0, 0, Math.PI * 2)
+  c.fill()
+
+  // Red rounded warhead nose
   c.fillStyle = '#ef4444'
   c.beginPath()
-  c.moveTo(-2.5, -6)
-  c.lineTo(2.5, -6)
-  c.lineTo(0, -11)
+  c.ellipse(0, -4.2, 4.0, 3.6, 0, Math.PI, Math.PI * 2)
   c.closePath()
   c.fill()
 
-  c.fillStyle = '#fde047'
-  c.fillRect(-2.5, -2, 5, 2.5)
-
-  c.fillStyle = '#f59e0b'
-  c.fillRect(-5, 3, 2.5, 3)
-  c.fillRect(2.5, 3, 2.5, 3)
+  // Yellow radiation hazard band
+  c.fillStyle = '#facc15'
+  c.fillRect(-4.9, -1.8, 9.8, 2.8)
+  c.fillStyle = '#0f172a'
+  c.beginPath()
+  c.arc(0, -0.4, 1.1, 0, Math.PI * 2)
+  c.fill()
   c.restore()
 
   // 6. Floating high-contrast "🚀 TÊN LỬA" label tag above the drop

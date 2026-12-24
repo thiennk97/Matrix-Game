@@ -413,7 +413,7 @@ export function useTankSocket() {
   async function joinRoom(roomCode: string, playerName: string) {
     try {
       const client = getClient()
-      const room = await client.joinOrCreate('tank_room', { roomCode, playerName })
+      const room = await client.join('tank_room', { roomCode, playerName })
       attachRoomListeners(room)
       try {
         localStorage.setItem(NAME_KEY, playerName)
@@ -422,19 +422,24 @@ export function useTankSocket() {
       }
       return { ok: true, data: { roomCode, room: currentTankRoom.value } }
     } catch (err: any) {
-      return { ok: false, error: { message: err?.message || 'Không thể vào phòng.' } }
+      return { ok: false, error: { message: err?.message || 'Phòng không tồn tại hoặc đã đóng.' } }
     }
   }
 
-  async function resumeSession(): Promise<boolean> {
+  async function resumeSession(expectedRoomCode?: string): Promise<boolean> {
     const session = readSession()
     if (!session) return false
+    if (expectedRoomCode && session.roomCode.toUpperCase() !== expectedRoomCode.toUpperCase()) {
+      clearSession()
+      return false
+    }
     isResuming.value = true
     try {
       const client = getClient()
-      const room = await client.joinOrCreate('tank_room', {
+      const room = await client.join('tank_room', {
         roomCode: session.roomCode,
-        playerId: session.playerId
+        playerId: session.playerId,
+        resume: true
       })
       attachRoomListeners(room)
       myPlayerId.value = session.playerId

@@ -182,14 +182,17 @@ export class TankThreeRenderer {
   private geoSparkBox: THREE.BoxGeometry
   private geoSparkDodec: THREE.DodecahedronGeometry
   private geoSmoke: THREE.IcosahedronGeometry
-  private geoMissileBody: THREE.CylinderGeometry
-  private geoMissileNose: THREE.ConeGeometry
+  private geoMissileBody: THREE.LatheGeometry
+  private geoMissileNose: THREE.SphereGeometry
+  private geoMissileTip: THREE.CylinderGeometry
   private geoMissileBand: THREE.CylinderGeometry
   private geoMissileNozzle: THREE.CylinderGeometry
   private geoMissileFin: THREE.BoxGeometry
+  private geoMissileTailRing: THREE.CylinderGeometry
   private geoFlameOuter: THREE.ConeGeometry
   private geoFlameInner: THREE.ConeGeometry
   private geoFlameHalo: THREE.SphereGeometry
+  private missileHazardTex: THREE.CanvasTexture
 
   private matGround: THREE.MeshStandardMaterial
   private matBrick: THREE.MeshStandardMaterial
@@ -355,29 +358,34 @@ export class TankThreeRenderer {
       metalness: 0.15
     })
 
-    // Shared Tactical Missile & Beacon Materials (zero per-spawn allocation)
+    // Shared Nuclear Bomb & Beacon Materials (zero per-spawn allocation)
     this.matMissileBody = new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      roughness: 0.24,
-      metalness: 0.78
+      color: 0x334155,
+      roughness: 0.3,
+      metalness: 0.65
     })
     this.matMissileNose = new THREE.MeshStandardMaterial({
       color: 0xef4444,
       emissive: 0xdc2626,
-      emissiveIntensity: 0.95,
-      roughness: 0.2,
-      metalness: 0.45
+      emissiveIntensity: 0.9,
+      roughness: 0.22,
+      metalness: 0.4
     })
-    this.matMissileBand = new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    this.missileHazardTex = this.createNuclearHazardTexture()
+    this.matMissileBand = new THREE.MeshBasicMaterial({
+      map: this.missileHazardTex,
+      side: THREE.DoubleSide
+    })
     this.matMissileFin = new THREE.MeshStandardMaterial({
-      color: 0xf97316,
-      emissive: 0xc2410c,
+      color: 0xf59e0b,
+      emissive: 0xb45309,
       emissiveIntensity: 0.35,
-      roughness: 0.3,
-      metalness: 0.65
+      roughness: 0.28,
+      metalness: 0.6,
+      side: THREE.DoubleSide
     })
     this.matMissileNozzle = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
+      color: 0x0f172a,
       roughness: 0.35,
       metalness: 0.85
     })
@@ -426,21 +434,37 @@ export class TankThreeRenderer {
     this.geoSparkDodec = new THREE.DodecahedronGeometry(1.5)
     this.geoSmoke = new THREE.IcosahedronGeometry(2.4, 1)
 
-    // Shared 3D Missile & Drop Geometries (oriented along -Z forward)
-    this.geoMissileBody = new THREE.CylinderGeometry(1.5, 1.7, 10.2, 10)
+    // Shared 3D Nuclear Bomb ("Fat Man") Geometries (oriented along -Z forward)
+    const bombProfile = [
+      new THREE.Vector2(1.4, -5.6),
+      new THREE.Vector2(2.05, -4.4),
+      new THREE.Vector2(2.9, -2.8),
+      new THREE.Vector2(3.5, -1.0),
+      new THREE.Vector2(3.7, 0.8),
+      new THREE.Vector2(3.55, 2.5),
+      new THREE.Vector2(3.0, 4.1),
+      new THREE.Vector2(2.05, 5.3),
+      new THREE.Vector2(0.85, 5.9),
+      new THREE.Vector2(0.0, 6.1)
+    ]
+    this.geoMissileBody = new THREE.LatheGeometry(bombProfile, 18)
     this.geoMissileBody.rotateX(-Math.PI / 2)
-    this.geoMissileNose = new THREE.ConeGeometry(1.5, 4.4, 10)
+    this.geoMissileNose = new THREE.SphereGeometry(2.6, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52)
     this.geoMissileNose.rotateX(-Math.PI / 2)
-    this.geoMissileBand = new THREE.CylinderGeometry(1.62, 1.62, 1.4, 10)
+    this.geoMissileTip = new THREE.CylinderGeometry(0.42, 0.72, 1.25, 10)
+    this.geoMissileTip.rotateX(-Math.PI / 2)
+    this.geoMissileBand = new THREE.CylinderGeometry(3.76, 3.76, 2.2, 18, 1, true)
     this.geoMissileBand.rotateX(-Math.PI / 2)
-    this.geoMissileNozzle = new THREE.CylinderGeometry(1.2, 1.75, 2.0, 10)
+    this.geoMissileNozzle = new THREE.CylinderGeometry(1.5, 2.15, 2.1, 12)
     this.geoMissileNozzle.rotateX(-Math.PI / 2)
-    this.geoMissileFin = new THREE.BoxGeometry(0.4, 2.8, 3.4)
-    this.geoFlameOuter = new THREE.ConeGeometry(2.0, 9.5, 8)
+    this.geoMissileFin = new THREE.BoxGeometry(0.55, 3.2, 3.2)
+    this.geoMissileTailRing = new THREE.CylinderGeometry(3.35, 3.35, 2.6, 16, 1, true)
+    this.geoMissileTailRing.rotateX(-Math.PI / 2)
+    this.geoFlameOuter = new THREE.ConeGeometry(2.8, 11.0, 10)
     this.geoFlameOuter.rotateX(Math.PI / 2)
-    this.geoFlameInner = new THREE.ConeGeometry(1.0, 6.0, 8)
+    this.geoFlameInner = new THREE.ConeGeometry(1.45, 7.0, 8)
     this.geoFlameInner.rotateX(Math.PI / 2)
-    this.geoFlameHalo = new THREE.SphereGeometry(3.2, 8, 8)
+    this.geoFlameHalo = new THREE.SphereGeometry(4.2, 10, 10)
 
     // 8. Groups
     this.mapGroup = new THREE.Group()
@@ -1769,48 +1793,106 @@ export class TankThreeRenderer {
     this.renderer.render(this.scene, this.camera)
   }
 
-  private createFlyingMissileMesh() {
-    const group = new THREE.Group()
-    const bodyPivot = new THREE.Group()
+  private createNuclearHazardTexture(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas')
+    canvas.width = 256
+    canvas.height = 64
+    const ctx = canvas.getContext('2d')!
 
+    // Bright warning yellow base
+    ctx.fillStyle = '#facc15'
+    ctx.fillRect(0, 0, 256, 64)
+
+    // Thin black top & bottom trim borders
+    ctx.fillStyle = '#0f172a'
+    ctx.fillRect(0, 0, 256, 7)
+    ctx.fillRect(0, 57, 256, 7)
+
+    // Alternating diagonal hazard stripes + radiation trefoil icons
+    for (let i = 0; i < 4; i++) {
+      const cx = 32 + i * 64
+      const cy = 32
+      // Radiation trefoil (3 black sectors around a yellow-ringed center dot)
+      ctx.fillStyle = '#0f172a'
+      for (let b = 0; b < 3; b++) {
+        const a0 = -Math.PI / 2 + (b * Math.PI * 2) / 3 - 0.42
+        const a1 = a0 + 0.84
+        ctx.beginPath()
+        ctx.moveTo(cx, cy)
+        ctx.arc(cx, cy, 17, a0, a1)
+        ctx.closePath()
+        ctx.fill()
+      }
+      ctx.fillStyle = '#facc15'
+      ctx.beginPath()
+      ctx.arc(cx, cy, 6.2, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = '#0f172a'
+      ctx.beginPath()
+      ctx.arc(cx, cy, 3.5, 0, Math.PI * 2)
+      ctx.fill()
+    }
+
+    const tex = new THREE.CanvasTexture(canvas)
+    tex.colorSpace = THREE.SRGBColorSpace
+    tex.wrapS = THREE.RepeatWrapping
+    tex.wrapT = THREE.ClampToEdgeWrapping
+    return tex
+  }
+
+  private buildNuclearBombCore(parent: THREE.Group) {
     const body = new THREE.Mesh(this.geoMissileBody, this.matMissileBody)
-    bodyPivot.add(body)
+    parent.add(body)
 
     const nose = new THREE.Mesh(this.geoMissileNose, this.matMissileNose)
-    nose.position.z = -7.3
-    bodyPivot.add(nose)
+    nose.position.z = -3.8
+    parent.add(nose)
+
+    const tip = new THREE.Mesh(this.geoMissileTip, this.matMissileNozzle)
+    tip.position.z = -6.55
+    parent.add(tip)
 
     const band = new THREE.Mesh(this.geoMissileBand, this.matMissileBand)
-    band.position.z = -3.4
-    bodyPivot.add(band)
+    band.position.z = -0.8
+    parent.add(band)
 
     const nozzle = new THREE.Mesh(this.geoMissileNozzle, this.matMissileNozzle)
-    nozzle.position.z = 5.6
-    bodyPivot.add(nozzle)
+    nozzle.position.z = 6.2
+    parent.add(nozzle)
 
-    // 4 swept cross fins around the rear fuselage
+    // 4 cross stabilizer fins + Fat Man outer tail shroud ring
     for (let f = 0; f < 4; f++) {
       const finHolder = new THREE.Group()
       finHolder.rotation.z = (f * Math.PI) / 2
       const fin = new THREE.Mesh(this.geoMissileFin, this.matMissileFin)
-      fin.position.set(0, 1.9, 3.6)
+      fin.position.set(0, 1.75, 5.0)
       finHolder.add(fin)
-      bodyPivot.add(finHolder)
+      parent.add(finHolder)
     }
 
+    const tailRing = new THREE.Mesh(this.geoMissileTailRing, this.matMissileFin)
+    tailRing.position.z = 5.35
+    parent.add(tailRing)
+  }
+
+  private createFlyingMissileMesh() {
+    const group = new THREE.Group()
+    const bodyPivot = new THREE.Group()
+
+    this.buildNuclearBombCore(bodyPivot)
     group.add(bodyPivot)
 
     // Dual-layer glowing thruster flame behind the nozzle (+Z)
     const flameOuter = new THREE.Mesh(this.geoFlameOuter, this.matFlameOuter)
-    flameOuter.position.z = 11.0
+    flameOuter.position.z = 12.2
     group.add(flameOuter)
 
     const flameInner = new THREE.Mesh(this.geoFlameInner, this.matFlameInner)
-    flameInner.position.z = 9.2
+    flameInner.position.z = 10.2
     group.add(flameInner)
 
     const flameHalo = new THREE.Mesh(this.geoFlameHalo, this.matFlameHalo)
-    flameHalo.position.z = 7.4
+    flameHalo.position.z = 8.2
     group.add(flameHalo)
 
     return { group, bodyPivot, flameOuter, flameInner, flameHalo }
@@ -1818,34 +1900,12 @@ export class TankThreeRenderer {
 
   private createMissileDropMesh() {
     const group = new THREE.Group()
-    // Big, bold tilted 3D missile pickup — super visible without cluttered rings or beams
+    // Big, chunky tilted 3D nuclear bomb pickup — unmistakably visible on the battlefield
     const tilt = new THREE.Group()
     tilt.rotation.x = Math.PI / 2 - 0.38
-    tilt.scale.setScalar(1.55)
+    tilt.scale.setScalar(1.28)
 
-    const body = new THREE.Mesh(this.geoMissileBody, this.matMissileBody)
-    tilt.add(body)
-
-    const nose = new THREE.Mesh(this.geoMissileNose, this.matMissileNose)
-    nose.position.z = -7.3
-    tilt.add(nose)
-
-    const band = new THREE.Mesh(this.geoMissileBand, this.matMissileBand)
-    band.position.z = -3.4
-    tilt.add(band)
-
-    const nozzle = new THREE.Mesh(this.geoMissileNozzle, this.matMissileNozzle)
-    nozzle.position.z = 5.6
-    tilt.add(nozzle)
-
-    for (let f = 0; f < 4; f++) {
-      const finHolder = new THREE.Group()
-      finHolder.rotation.z = (f * Math.PI) / 2
-      const fin = new THREE.Mesh(this.geoMissileFin, this.matMissileFin)
-      fin.position.set(0, 1.9, 3.6)
-      finHolder.add(fin)
-      tilt.add(finHolder)
-    }
+    this.buildNuclearBombCore(tilt)
 
     group.add(tilt)
     return group
@@ -1992,12 +2052,15 @@ export class TankThreeRenderer {
     this.geoSmoke.dispose()
     this.geoMissileBody.dispose()
     this.geoMissileNose.dispose()
+    this.geoMissileTip.dispose()
     this.geoMissileBand.dispose()
     this.geoMissileNozzle.dispose()
     this.geoMissileFin.dispose()
+    this.geoMissileTailRing.dispose()
     this.geoFlameOuter.dispose()
     this.geoFlameInner.dispose()
     this.geoFlameHalo.dispose()
+    this.missileHazardTex.dispose()
     this.matGround.dispose()
     this.matBrick.dispose()
     this.matSteel.dispose()

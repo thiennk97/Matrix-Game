@@ -28,11 +28,13 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute } from 'vue-router'
 import { LucideArrowLeft, LucideGrid3x3, LucideShield, LucideSwords, LucideLoader2 } from '@lucide/vue'
 import TankLobby from '~/components/tank/TankLobby.vue'
 import TankPvPGame from '~/components/tank/TankPvPGame.vue'
 import { useTankSocket } from '~/composables/useTankSocket'
 
+const route = useRoute()
 const { currentTankRoom, isResuming, hasStoredSession, resumeSession, leaveRoom } = useTankSocket()
 
 // Avoid flashing the lobby while a saved session is being restored.
@@ -43,8 +45,9 @@ const inGame = computed(() => !!currentTankRoom.value && currentTankRoom.value.s
 
 onMounted(async () => {
   // Refreshing the tab (or coming back to it) re-attaches to the room/match we were in.
+  const roomParam = typeof route.query.room === 'string' ? route.query.room.trim().toUpperCase() : ''
   try {
-    if (!currentTankRoom.value) await resumeSession()
+    if (!currentTankRoom.value) await resumeSession(roomParam || undefined)
   } finally {
     booting.value = false
   }

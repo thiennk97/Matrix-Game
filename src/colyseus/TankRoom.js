@@ -261,6 +261,45 @@ export class TankColyseusRoom extends Room {
     this.updateRoomMetadata();
   }
 
+  ensureValidHost() {
+    const currentHost = this.state.hostPlayerId ? this.state.players.get(this.state.hostPlayerId) : null;
+    if (currentHost && currentHost.connected) {
+      currentHost.ready = true;
+      return;
+    }
+    let nextHost = null;
+    for (const p of this.state.players.values()) {
+      if (p.connected) {
+        nextHost = p;
+        break;
+      }
+    }
+    if (nextHost) {
+      this.state.hostPlayerId = nextHost.id;
+      nextHost.ready = true;
+    } else if (!currentHost) {
+      this.state.hostPlayerId = '';
+    }
+  }
+
+  onAuth(client, options = {}) {
+    if (options.resume) {
+      const playerId = options.playerId;
+      if (!playerId || !this.state.players.has(playerId)) {
+        throw new Error('Phiên chơi cũ đã hết hạn.');
+      }
+      return true;
+    }
+    if (this.state.status !== 'LOBBY') {
+      throw new Error('Phòng đang trong trận đấu.');
+    }
+    const trimmedName = String(options.playerName || '').trim();
+    if (!trimmedName) {
+      throw new Error('Vui lòng nhập tên người chơi.');
+    }
+    return true;
+  }
+
   resetRematch() {
     this.state.status = 'LOBBY';
     this.state.winner = '';
@@ -273,6 +312,16 @@ export class TankColyseusRoom extends Room {
     this.state.tanks.clear();
     this.state.bullets.clear();
     this.state.drops.clear();
+
+    // Drop players who disconnected/forfeited during the previous match so they don't block the next round
+    for (const [id, p] of Array.from(this.state.players.entries())) {
+      if (!p.connected) {
+        this.state.players.delete(id);
+        this.playerIdToClient.delete(id);
+      }
+    }
+
+    this.ensureValidHost();
 
     this.state.players.forEach((p) => {
       p.lives = MAX_LIVES;
@@ -296,6 +345,7 @@ export class TankColyseusRoom extends Room {
       player.connected = true;
       this.sessionToPlayerId.set(client.sessionId, playerId);
       this.playerIdToClient.set(playerId, client);
+      this.ensureValidHost();
       if (this.state.status === 'PLAYING' && this.game) {
         client.send('full_state', buildFullState(this.game, this.roomData));
       }
@@ -314,7 +364,8 @@ export class TankColyseusRoom extends Room {
 
     const team = blueCount <= redCount ? 'blue' : 'red';
     const seat = this.state.players.size;
-    const isHost = this.state.players.size === 0 || !this.state.hostPlayerId;
+    const existingHost = this.state.hostPlayerId ? this.state.players.get(this.state.hostPlayerId) : null;
+    const isHost = this.state.players.size === 0 || !existingHost || !existingHost.connected;
 
     if (isHost) {
       this.state.hostPlayerId = playerId;
@@ -335,6 +386,7 @@ export class TankColyseusRoom extends Room {
     this.sessionToPlayerId.set(client.sessionId, playerId);
     this.playerIdToClient.set(playerId, client);
 
+    this.ensureValidHost();
     this.updateRoomMetadata();
     client.send('session_info', { playerId, roomCode: this.state.roomCode });
   }
@@ -346,7 +398,7 @@ export class TankColyseusRoom extends Room {
     const player = this.state.players.get(playerId);
     if (!player) return;
 
-    if (this.state.status === 'LOBBY') {
+    if (this.state.status === 'LOBBY' || (this.state.status === 'FINISHED' && consented)) {
       this.state.players.delete(playerId);
       this.sessionToPlayerId.delete(client.sessionId);
       this.playerIdToClient.delete(playerId);
@@ -355,22 +407,22 @@ export class TankColyseusRoom extends Room {
         return; // Room will automatically dispose
       }
 
-      if (playerId === this.state.hostPlayerId) {
-        const nextHost = this.state.players.values().next().value;
-        if (nextHost) {
-          this.state.hostPlayerId = nextHost.id;
-          nextHost.ready = true;
-        }
-      }
+      this.ensureValidHost();
       this.updateRoomMetadata();
     } else {
-      // In-game disconnect
+      // In-game disconnect (or unclean disconnect on FINISHED screen)
       player.connected = false;
       this.sessionToPlayerId.delete(client.sessionId);
       this.playerIdToClient.delete(playerId);
 
       const te = this.state.tanks.get(playerId);
       if (te) te.online = false;
+
+      // Immediately transfer host if the host disconnected so remaining players are never stuck
+      if (playerId === this.state.hostPlayerId) {
+        this.ensureValidHost();
+        this.updateRoomMetadata();
+      }
 
       // Allow 60 seconds grace period to reconnect
       try {
@@ -379,9 +431,14 @@ export class TankColyseusRoom extends Room {
           this.sessionToPlayerId.set(reconnectedClient.sessionId, playerId);
           this.playerIdToClient.set(playerId, reconnectedClient);
           player.connected = true;
+          if (!this.state.players.has(playerId)) {
+            player.ready = false;
+            this.state.players.set(playerId, player);
+          }
           if (te) te.online = true;
+          this.ensureValidHost();
           reconnectedClient.send('session_info', { playerId, roomCode: this.state.roomCode });
-          if (this.game) {
+          if (this.state.status === 'PLAYING' && this.game) {
             reconnectedClient.send('full_state', buildFullState(this.game, this.roomData));
           }
         } else {
@@ -389,8 +446,13 @@ export class TankColyseusRoom extends Room {
           this.forfeitPlayer(playerId);
         }
       } catch {
-        // Reconnect timed out: mark forfeit
-        this.forfeitPlayer(playerId);
+        // Reconnect timed out
+        if (this.state.status === 'LOBBY') {
+          this.state.players.delete(playerId);
+          this.ensureValidHost();
+        } else {
+          this.forfeitPlayer(playerId);
+        }
       }
       this.updateRoomMetadata();
     }
@@ -427,6 +489,8 @@ export class TankColyseusRoom extends Room {
         }
       }
     }
+
+    this.ensureValidHost();
   }
 
   tick() {
