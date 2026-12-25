@@ -1966,25 +1966,118 @@ float wpnNoise(vec3 x) {
     });
   }
 
-  async function ensureOperatorModelLoaded(skinId) {
-    if (!skinId || operatorTemplates.has(skinId) || operatorLoading.has(skinId)) return;
-    operatorLoading.add(skinId);
+  let soldierTemplate = null; // { scene, animations }
+  let soldierLoading = false;
+  const tpWeaponTemplates = new Map(); // weaponId -> normalized Layer-0 THREE.Group
+  const tpWeaponLoading = new Set();
+
+  const OPERATOR_TINTS = {
+    ct_gign:   { body: 0x7eaee6, visor: 0x0ea5e9, visorInt: 1.8 },
+    ct_sas:    { body: 0x769ec4, visor: 0x38bdf8, visorInt: 1.7 },
+    ct_seal:   { body: 0x6c9bd0, visor: 0x22d3ee, visorInt: 1.8 },
+    t_phoenix: { body: 0xe28a8a, visor: 0xef4444, visorInt: 1.8 },
+    t_leet:    { body: 0xe0a282, visor: 0xf97316, visorInt: 1.7 },
+    t_arctic:  { body: 0xd68496, visor: 0xfb7185, visorInt: 1.8 }
+  };
+
+  async function ensureOperatorModelLoaded(_skinId) {
+    if (soldierTemplate || soldierLoading) return;
+    soldierLoading = true;
     try {
       const loader = await ensureGltfLoader();
       const gltf = await new Promise((resolve, reject) => {
-        loader.load(`/saltline/models/operators/${skinId}.glb?v=3`, resolve, undefined, reject);
+        loader.load('/saltline/models/Soldier.glb?v=2', resolve, undefined, reject);
       });
-      operatorTemplates.set(skinId, gltf.scene);
+      soldierTemplate = { scene: gltf.scene, animations: gltf.animations || [] };
       for (const entry of remotePlayers.values()) {
-        if (entry.skinId === skinId) {
-          upgradeOperatorToModel(entry);
-        }
+        upgradeOperatorToModel(entry);
       }
     } catch (err) {
-      console.warn('[Saltline MP] Could not load operator GLB:', skinId, err);
+      console.warn('[Saltline MP] Could not load Soldier.glb:', err);
     } finally {
-      operatorLoading.delete(skinId);
+      soldierLoading = false;
     }
+  }
+
+  function ensureTpWeaponModelLoaded(weaponId) {
+    const key = weaponId === 'pac9' ? 'm4a1' : weaponId;
+    const cfg = WEAPON_GLB_FILES[key];
+    if (!cfg || tpWeaponTemplates.has(key) || tpWeaponLoading.has(key)) return;
+    tpWeaponLoading.add(key);
+    ensureGltfLoader()
+      .then((loader) => {
+        loader.load(
+          cfg.url,
+          (gltf) => {
+            const holder = new THREE.Group();
+            const model = gltf.scene;
+            model.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(model);
+            const size = box.getSize(new THREE.Vector3());
+            const center = box.getCenter(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+            const wDef = WEAPONS[weaponId] || WEAPONS[key];
+            const tpScaleMul = wDef && (wDef.melee || wDef.grenadeType) ? 1.25 : 1.12;
+            const scale = (cfg.targetLen * tpScaleMul) / maxDim;
+            model.scale.setScalar(scale);
+            model.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
+            model.traverse((obj) => {
+              if (obj.isMesh) {
+                obj.layers.set(0);
+                obj.frustumCulled = true;
+                obj.castShadow = false;
+                obj.receiveShadow = true;
+                enhanceWeaponMeshMaterials(obj);
+              }
+            });
+            holder.add(model);
+            tpWeaponTemplates.set(key, holder);
+            for (const entry of remotePlayers.values()) {
+              const eKey = entry.activeWeapon === 'pac9' ? 'm4a1' : entry.activeWeapon;
+              if (eKey === key) syncRemoteWeaponMesh(entry, true);
+            }
+          },
+          undefined,
+          (err) => console.warn('[Saltline MP] TP weapon GLB load failed:', key, err)
+        );
+      })
+      .finally(() => tpWeaponLoading.delete(key));
+  }
+
+  function syncRemoteWeaponMesh(entry, force = false) {
+    if (!entry || !entry.weaponMount) return;
+    const wId = entry.activeWeapon || 'usp';
+    if (!force && entry.mountedWeaponId === wId) return;
+
+    const key = wId === 'pac9' ? 'm4a1' : wId;
+    const tpl = tpWeaponTemplates.get(key);
+    if (!tpl) {
+      ensureTpWeaponModelLoaded(wId);
+      return;
+    }
+
+    while (entry.weaponMount.children.length > 0) {
+      entry.weaponMount.remove(entry.weaponMount.children[0]);
+    }
+    const clone = tpl.clone(true);
+    const wDef = WEAPONS[wId] || WEAPONS[key];
+    if (wDef && wDef.grenadeType) {
+      clone.position.set(0.01, 0.02, -0.02);
+      clone.rotation.set(0.2, 0.2, 0);
+    } else if (wDef && wDef.melee) {
+      // Hold knife / axe / katana / chicken blade-forward & clearly visible in right hand
+      clone.position.set(0.01, 0.03, -0.14);
+      clone.rotation.set(-0.35, 0.12, 0.15);
+    } else if (wDef && wDef.slot === 'secondary') {
+      clone.position.set(0.0, 0.03, -0.11);
+      clone.rotation.set(0.05, 0, 0);
+    } else {
+      // Rifles / SMGs / Shotguns / Snipers
+      clone.position.set(-0.02, 0.04, -0.22);
+      clone.rotation.set(0.06, 0.06, 0);
+    }
+    entry.weaponMount.add(clone);
+    entry.mountedWeaponId = wId;
   }
 
   // ---------------------------------------------------------------------------
@@ -2421,53 +2514,106 @@ float wpnNoise(vec3 x) {
 
   function upgradeOperatorToModel(entry) {
     const skinId = entry.skinId || (entry.team === 'red' ? 't_phoenix' : 'ct_gign');
-    const tpl = operatorTemplates.get(skinId);
-    if (!tpl) {
+    if (!soldierTemplate) {
       ensureOperatorModelLoaded(skinId);
       return;
     }
-    if (entry.loadedSkinId === skinId && entry.modelRoot) return;
+    const visualKey = `${skinId}|${entry.team || 'ffa'}`;
+    if (entry.loadedSkinId === visualKey && entry.modelRoot) {
+      syncRemoteWeaponMesh(entry);
+      return;
+    }
 
     if (entry.fallbackGroup) {
       entry.group.remove(entry.fallbackGroup);
       entry.fallbackGroup = null;
     }
     if (entry.modelRoot) {
+      if (entry.mixer) entry.mixer.stopAllAction();
       entry.group.remove(entry.modelRoot);
       entry.modelRoot = null;
     }
 
-    const model = tpl.clone(true);
+    const cloneFn = window.__SaltlineGLTF && window.__SaltlineGLTF.cloneSkeleton;
+    const model = cloneFn ? cloneFn(soldierTemplate.scene) : soldierTemplate.scene.clone(true);
     model.scale.setScalar(1.0);
+
+    const preset = OPERATOR_TINTS[skinId] || (entry.team === 'red'
+      ? { body: 0xe28a8a, visor: 0xef4444, visorInt: 1.8 }
+      : entry.team === 'blue'
+        ? { body: 0x7eaee6, visor: 0x0ea5e9, visorInt: 1.8 }
+        : { body: 0xdcb87e, visor: 0xf97316, visorInt: 1.7 });
+
+    let rightHandBone = null;
+    let headBone = null;
     model.traverse((obj) => {
+      if (obj.isBone) {
+        if (obj.name === 'mixamorigRightHand' || obj.name === 'mixamorig:RightHand') rightHandBone = obj;
+        if (obj.name === 'mixamorigHead' || obj.name === 'mixamorig:Head') headBone = obj;
+      }
       if (obj.isMesh) {
-        const nm = obj.name || '';
-        obj.castShadow = /pelvis|plate_f|hip_|thigh_|chest|waist|head_base/.test(nm);
+        obj.layers.set(0);
+        obj.frustumCulled = false;
+        obj.castShadow = false;
         obj.receiveShadow = true;
+        if (obj.material) {
+          const mat = obj.material.clone();
+          const mn = (mat.name || obj.name || '').toLowerCase();
+          if (mn.includes('visor')) {
+            mat.color.setHex(preset.visor);
+            mat.emissive = new THREE.Color(preset.visor);
+            mat.emissiveIntensity = preset.visorInt;
+            mat.roughness = 0.14;
+            mat.metalness = 0.85;
+          } else {
+            mat.color.setHex(preset.body);
+            mat.roughness = Math.min(0.65, Math.max(0.38, mat.roughness || 0.52));
+            mat.metalness = Math.min(0.55, Math.max(0.22, mat.metalness || 0.35));
+            mat.envMapIntensity = 1.25;
+          }
+          obj.material = mat;
+        }
       }
     });
 
-    const findPivot = (prefix) => {
-      let found = null;
-      model.traverse((o) => {
-        if (!found && o.name && (o.name === prefix || o.name.startsWith(prefix + '.'))) {
-          found = o;
-        }
-      });
-      return found;
+    const mixer = new THREE.AnimationMixer(model);
+    const clips = soldierTemplate.animations || [];
+    const findClip = (nm) => clips.find((c) => c.name === nm) || clips[0];
+    const idleClip = findClip('Idle');
+    const walkClip = findClip('Walk');
+    const runClip = findClip('Run');
+    const actions = {
+      idle: idleClip ? mixer.clipAction(idleClip) : null,
+      walk: walkClip ? mixer.clipAction(walkClip) : null,
+      run: runClip ? mixer.clipAction(runClip) : null
     };
+    if (actions.idle) actions.idle.play();
 
-    entry.pivots = {
-      torso: findPivot('Torso'),
-      head: findPivot('Head'),
-      armL: findPivot('ArmL'),
-      armR: findPivot('ArmR'),
-      legL: findPivot('LegL'),
-      legR: findPivot('LegR')
-    };
+    const weaponMount = new THREE.Group();
+    weaponMount.name = 'tp_weapon_mount';
+    // RightHand local +X=Right, +Y=Down, +Z=Forward (-Z world) -> rotX=PI aligns weapon -Z forward & +Y up!
+    weaponMount.position.set(0.0, 0.08, 0.04);
+    weaponMount.rotation.set(Math.PI, 0, 0);
+    if (rightHandBone) {
+      rightHandBone.add(weaponMount);
+    } else {
+      weaponMount.position.set(0.28, 1.18, -0.22);
+      weaponMount.rotation.set(0, 0, 0);
+      model.add(weaponMount);
+    }
+
+    entry.pivots = null;
+    entry.mixer = mixer;
+    entry.actions = actions;
+    entry.currentAnim = 'idle';
+    entry.rightHandBone = rightHandBone;
+    entry.headBone = headBone;
+    entry.weaponMount = weaponMount;
+    entry.mountedWeaponId = '';
     entry.modelRoot = model;
-    entry.loadedSkinId = skinId;
+    entry.loadedSkinId = visualKey;
     entry.group.add(model);
+    syncRemoteWeaponMesh(entry, true);
 
     if (!entry.teamRing) {
       const teamColor = entry.team === 'blue' ? 0x38bdf8 : entry.team === 'red' ? 0xf43f5e : 0xfb923c;
@@ -2590,7 +2736,8 @@ float wpnNoise(vec3 x) {
         upgradeOperatorToModel(entry);
       }
       entry.hp = p.hp;
-      entry.activeWeapon = p.activeWeapon || 'pac9';
+      entry.activeWeapon = p.activeWeapon || 'usp';
+      syncRemoteWeaponMesh(entry);
       entry.alive = p.alive;
       if (p.alive) {
         entry.dying = false;
@@ -2957,16 +3104,19 @@ float wpnNoise(vec3 x) {
         if (!mpActive || !socket || !currentRoom || currentRoom.status !== 'PLAYING' || !G.player || !G.player.alive) return;
         const px = G.player.pos.x, py = G.player.pos.y, pz = G.player.pos.z;
         const pyaw = G.player.yaw, ppitch = G.player.pitch;
+        const curWeapon = getActiveWeaponId();
         const now = performance.now();
         const moved = Math.abs(px - lastSentState.x) + Math.abs(py - lastSentState.y) + Math.abs(pz - lastSentState.z) > 0.015
-          || Math.abs(pyaw - lastSentState.yaw) + Math.abs(ppitch - lastSentState.pitch) > 0.012;
-        // Network optimization: 22Hz while moving/aiming, 4Hz heartbeat while standing still
+          || Math.abs(pyaw - lastSentState.yaw) + Math.abs(ppitch - lastSentState.pitch) > 0.012
+          || curWeapon !== lastSentState.weapon;
+        // Network optimization: 22Hz while moving/aiming/switching weapons, 4Hz heartbeat while standing still
         if (!moved && now - lastSentState.at < 250) return;
-        lastSentState = { x: px, y: py, z: pz, yaw: pyaw, pitch: ppitch, at: now };
+        lastSentState = { x: px, y: py, z: pz, yaw: pyaw, pitch: ppitch, weapon: curWeapon, at: now };
         socket.emit('sl:state', {
           x: px, y: py, z: pz,
           yaw: pyaw, pitch: ppitch,
-          crouch: G.player.crouching, ads: G.player.ads > 0.3 || awpZoomStage > 0, speed: G.player.speed
+          crouch: G.player.crouching, ads: G.player.ads > 0.3 || awpZoomStage > 0, speed: G.player.speed,
+          weapon: curWeapon
         });
       }, 45);
     }
@@ -3223,33 +3373,38 @@ float wpnNoise(vec3 x) {
       while (diff < -Math.PI) diff += Math.PI * 2;
       e.group.rotation.y += diff * k;
 
-      if (e.pivots) {
-        const spd = e.speed || 0;
-        if (spd > 0.35) {
-          e.walkPhase += dt * Math.min(13, 4.5 + spd * 1.45);
+      const spd = e.speed || 0;
+      // 3D positional footsteps when opponent/teammate runs uncrouched
+      if (!e.crouch && spd > 1.6) {
+        e.stepAccum = (e.stepAccum || 0) + dt * spd;
+        if (e.stepAccum >= 2.2) {
+          e.stepAccum = 0;
+          playRemoteFootstep3d(e.group.position);
         }
-        // 3D positional footsteps when opponent/teammate runs uncrouched
-        if (!e.crouch && spd > 1.6) {
-          e.stepAccum = (e.stepAccum || 0) + dt * spd;
-          if (e.stepAccum >= 2.2) {
-            e.stepAccum = 0;
-            playRemoteFootstep3d(e.group.position);
-          }
-        }
-        const strideAmp = spd > 0.35 ? Math.min(0.62, spd * 0.11) : 0;
-        const swing = Math.sin(e.walkPhase) * strideAmp;
-        const bob = spd > 0.35 ? Math.abs(Math.cos(e.walkPhase)) * 0.045 : Math.sin(tNow * 2.2) * 0.012;
+      }
 
-        if (e.pivots.legL) e.pivots.legL.rotation.x = swing;
-        if (e.pivots.legR) e.pivots.legR.rotation.x = -swing;
-        if (e.pivots.torso) {
-          const targetTorsoY = (e.crouch ? 0.64 : 0.90) + bob;
-          e.pivots.torso.position.y += (targetTorsoY - e.pivots.torso.position.y) * k;
-          e.pivots.torso.rotation.x = e.crouch ? -0.14 : -Math.min(0.08, spd * 0.015);
+      if (e.mixer && e.actions) {
+        const nextAnim = spd < 0.35 ? 'idle' : (spd < 4.2 ? 'walk' : 'run');
+        if (nextAnim !== e.currentAnim && e.actions[nextAnim]) {
+          const prevAct = e.actions[e.currentAnim];
+          const nextAct = e.actions[nextAnim];
+          nextAct.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+          if (prevAct) prevAct.crossFadeTo(nextAct, 0.16, false);
+          e.currentAnim = nextAnim;
         }
-        if (e.pivots.armL) e.pivots.armL.rotation.x = swing * 0.12 + Math.sin(tNow * 2.2) * 0.015;
-        if (e.pivots.armR) e.pivots.armR.rotation.x = -swing * 0.08 + Math.max(-0.35, Math.min(0.35, (e.targetPitch || 0) * 0.6));
-        if (e.pivots.head) e.pivots.head.rotation.x = Math.max(-0.55, Math.min(0.55, -(e.targetPitch || 0) * 0.75));
+        if (e.currentAnim === 'walk' && e.actions.walk) {
+          e.actions.walk.timeScale = Math.max(0.7, Math.min(1.5, spd / 2.6));
+        } else if (e.currentAnim === 'run' && e.actions.run) {
+          e.actions.run.timeScale = Math.max(0.85, Math.min(1.45, spd / 5.4));
+        }
+        e.mixer.update(dt);
+        if (e.headBone) {
+          e.headBone.rotation.x += Math.max(-0.45, Math.min(0.45, -(e.targetPitch || 0) * 0.55));
+        }
+        if (e.modelRoot) {
+          const targetScaleY = e.crouch ? 0.74 : 1.0;
+          e.modelRoot.scale.y += (targetScaleY - e.modelRoot.scale.y) * k;
+        }
       } else if (e.modelRoot) {
         const targetScaleY = e.crouch ? 0.72 : 1.0;
         e.modelRoot.scale.y += (targetScaleY - e.modelRoot.scale.y) * k;
@@ -3353,6 +3508,10 @@ float wpnNoise(vec3 x) {
       entry.targetPitch = st.pitch || 0;
       entry.crouch = st.crouch;
       entry.speed = st.speed || 0;
+      if (st.weapon && entry.activeWeapon !== st.weapon) {
+        entry.activeWeapon = st.weapon;
+        syncRemoteWeaponMesh(entry);
+      }
     });
 
     socket.on('sl:p_shoot', (sh) => {

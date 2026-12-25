@@ -674,7 +674,8 @@ export function registerSaltlineSocketHandlers(io, socket) {
       pitch: st.pitch,
       crouch: Boolean(st.crouch),
       ads: Boolean(st.ads),
-      speed: st.speed || 0
+      speed: st.speed || 0,
+      weapon: st.weapon || (p && p.activeWeapon) || 'usp'
     });
   });
 
