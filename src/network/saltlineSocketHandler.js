@@ -3,13 +3,23 @@ const MAX_PLAYERS = 8;
 const ROUND_WIN_LIMIT = 5; // First to 5 rounds wins the match
 const ROUND_INTERMISSION_MS = 4000;
 const SPAWN_PROTECT_MS = 2000;
-const START_MONEY = 99999;
-const MAX_MONEY = 99999;
-const KILL_REWARD = 800;
-const HEADSHOT_BONUS = 200;
-const ROUND_WIN_REWARD = 1200;
-const ROUND_LOSS_REWARD = 600;
+const CS_START_MONEY = 800;
+const CS_MAX_MONEY = 16000;
+const FREE_START_MONEY = 99999;
+const FREE_MAX_MONEY = 99999;
+const CS_WIN_REWARD = 3250;
+const CS_LOSS_BONUS = [1400, 1900, 2400, 2900, 3400];
+const HEADSHOT_BONUS = 100;
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+function getKillReward(weaponId, isFree) {
+  if (isFree) return 800;
+  if (weaponId === 'knife' || weaponId === 'axe' || weaponId === 'katana' || weaponId === 'chicken') return 1500;
+  if (weaponId === 'm3') return 900;
+  if (weaponId === 'mp5' || weaponId === 'p90' || weaponId === 'mac10') return 600;
+  if (weaponId === 'awp') return 100;
+  return 300;
+}
 
 const SHOP_ITEMS = {
   usp: { slot: 'secondary', price: 0, name: 'USP Tactical' },
@@ -21,7 +31,7 @@ const SHOP_ITEMS = {
   m3: { slot: 'primary', price: 1500, name: 'M3 Shotgun' },
   mp5: { slot: 'primary', price: 1200, name: 'MP5 Navy' },
   p90: { slot: 'primary', price: 1800, name: 'FN P90' },
-  pac9: { slot: 'primary', price: 0, name: 'PAC-9 Carbine' },
+  pac9: { slot: 'primary', price: 2200, name: 'PAC-9 Carbine' },
   ak47: { slot: 'primary', price: 2500, name: 'AK-47 (CS 1.6)' },
   m4a1: { slot: 'primary', price: 2700, name: 'M4A1 (CS 1.6)' },
   famas: { slot: 'primary', price: 2050, name: 'FAMAS F1' },
@@ -117,6 +127,7 @@ function serializeRoom(room) {
     roomCode: room.roomCode,
     hostPlayerId: room.hostPlayerId,
     mode: room.mode,
+    economyMode: room.economyMode || 'cs',
     mapId: room.mapId || 'cs_italy',
     status: room.status,
     maxPlayers: MAX_PLAYERS,
@@ -202,13 +213,29 @@ function startNextRound(io, room) {
   room.round = (room.round || 1) + 1;
   room.roundState = 'ACTIVE';
   room.sideSpawnCursor = { blue: 0, red: 0 };
+  const isCsEcon = (room.economyMode || 'cs') === 'cs';
 
   for (const p of room.players.values()) {
     const side = p.spawnSide === 'red' ? 'red' : 'blue';
+    const survived = Boolean(p.alive);
     p.hp = 100;
-    p.armor = 0;
-    p.heCount = 1;
-    p.flashCount = 2;
+    if (isCsEcon) {
+      // Authentic CS: survivors keep their primary, armor & leftover grenades; dead players reset to pistol + knife!
+      if (!survived) {
+        p.armor = 0;
+        p.primaryWeapon = '';
+        p.secondaryWeapon = 'usp';
+        p.activeWeapon = 'usp';
+        p.heCount = 0;
+        p.flashCount = 0;
+      } else {
+        p.activeWeapon = p.primaryWeapon || p.secondaryWeapon || 'usp';
+      }
+    } else {
+      p.armor = 0;
+      p.heCount = 1;
+      p.flashCount = 2;
+    }
     p.alive = true;
     p.spawnIdx = (room.sideSpawnCursor[side]++) % 4;
     p.spawnProtectUntil = Date.now() + SPAWN_PROTECT_MS;
@@ -227,21 +254,35 @@ function endRound(io, room, winnerSide, winnerLabel, ffaWinnerId = null) {
   if (!room || room.status !== 'PLAYING' || room.roundState !== 'ACTIVE') return;
   room.roundState = 'INTERMISSION';
 
+  const isCsEcon = (room.economyMode || 'cs') === 'cs';
+  const maxMoney = isCsEcon ? CS_MAX_MONEY : FREE_MAX_MONEY;
+  if (!room.lossStreak) room.lossStreak = { blue: 0, red: 0 };
+
   if (room.mode === 'tdm') {
-    if (winnerSide === 'blue') room.scores.blue = (room.scores.blue || 0) + 1;
-    else if (winnerSide === 'red') room.scores.red = (room.scores.red || 0) + 1;
+    if (winnerSide === 'blue') {
+      room.scores.blue = (room.scores.blue || 0) + 1;
+      room.lossStreak.blue = 0;
+      room.lossStreak.red = Math.min(4, (room.lossStreak.red || 0) + 1);
+    } else if (winnerSide === 'red') {
+      room.scores.red = (room.scores.red || 0) + 1;
+      room.lossStreak.red = 0;
+      room.lossStreak.blue = Math.min(4, (room.lossStreak.blue || 0) + 1);
+    }
     for (const p of room.players.values()) {
-      const bonus = p.team === winnerSide ? ROUND_WIN_REWARD : ROUND_LOSS_REWARD;
-      p.money = Math.min(MAX_MONEY, p.money + bonus);
+      const won = p.team === winnerSide;
+      const bonus = isCsEcon
+        ? (won ? CS_WIN_REWARD : CS_LOSS_BONUS[Math.min(4, Math.max(0, (room.lossStreak[p.team] || 1) - 1))])
+        : (won ? 1200 : 600);
+      p.money = Math.min(maxMoney, p.money + bonus);
     }
   } else if (ffaWinnerId) {
     const wp = room.players.get(ffaWinnerId);
     if (wp) {
       wp.roundWins = (wp.roundWins || 0) + 1;
-      wp.money = Math.min(MAX_MONEY, wp.money + ROUND_WIN_REWARD);
+      wp.money = Math.min(maxMoney, wp.money + (isCsEcon ? CS_WIN_REWARD : 1200));
     }
     for (const p of room.players.values()) {
-      if (p.id !== ffaWinnerId) p.money = Math.min(MAX_MONEY, p.money + ROUND_LOSS_REWARD);
+      if (p.id !== ffaWinnerId) p.money = Math.min(maxMoney, p.money + (isCsEcon ? 1900 : 600));
     }
   }
 
@@ -321,7 +362,9 @@ function startMatch(io, room) {
   room.roundState = 'ACTIVE';
   room.timeLeft = 0;
   room.scores = { blue: 0, red: 0 };
+  room.lossStreak = { blue: 0, red: 0 };
   room.winner = '';
+  const isCsEcon = (room.economyMode || 'cs') === 'cs';
 
   room.sideSpawnCursor = { blue: 0, red: 0 };
   for (const p of room.players.values()) {
@@ -338,13 +381,13 @@ function startMatch(io, room) {
     p.roundWins = 0;
     p.hp = 100;
     p.armor = 0;
-    p.money = START_MONEY;
-    p.primaryWeapon = 'pac9';
+    p.money = isCsEcon ? CS_START_MONEY : FREE_START_MONEY;
+    p.primaryWeapon = isCsEcon ? '' : 'pac9';
     p.secondaryWeapon = 'usp';
     p.meleeWeapon = p.meleeWeapon || 'knife';
-    p.activeWeapon = 'pac9';
-    p.heCount = 1;
-    p.flashCount = 2;
+    p.activeWeapon = isCsEcon ? 'usp' : 'pac9';
+    p.heCount = isCsEcon ? 0 : 1;
+    p.flashCount = isCsEcon ? 0 : 2;
     p.alive = true;
     p.spawnSide = side;
     p.spawnIdx = (room.sideSpawnCursor[side]++) % 4;
@@ -407,12 +450,14 @@ export function registerSaltlineSocketHandlers(io, socket) {
       roomCode,
       hostPlayerId: playerId,
       mode,
+      economyMode: payload.economyMode === 'free' ? 'free' : 'cs',
       mapId,
       status: 'LOBBY',
       timeLeft: 0,
       round: 1,
       roundState: 'ACTIVE',
       scores: { blue: 0, red: 0 },
+      lossStreak: { blue: 0, red: 0 },
       winner: '',
       timer: null,
       roundTimer: null,
@@ -431,7 +476,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
       deaths: 0,
       hp: 100,
       armor: 0,
-      money: START_MONEY,
+      money: CS_START_MONEY,
       primaryWeapon: 'pac9',
       secondaryWeapon: 'usp',
       meleeWeapon: 'knife',
@@ -484,7 +529,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
       deaths: 0,
       hp: 100,
       armor: 0,
-      money: START_MONEY,
+      money: CS_START_MONEY,
       primaryWeapon: 'pac9',
       secondaryWeapon: 'usp',
       meleeWeapon: 'knife',
@@ -561,6 +606,17 @@ export function registerSaltlineSocketHandlers(io, socket) {
     const nextMap = VALID_MAPS.includes(mapId) ? mapId : 'cs_italy';
     if (room.mapId === nextMap) return;
     room.mapId = nextMap;
+    broadcastRoom(io, room);
+  });
+
+  socket.on('sl:set_economy', ({ economyMode } = {}) => {
+    const link = socketToRoom.get(socket.id);
+    if (!link) return;
+    const room = rooms.get(link.roomCode);
+    if (!room || room.status !== 'LOBBY' || room.hostPlayerId !== link.playerId) return;
+    const nextEcon = economyMode === 'free' ? 'free' : 'cs';
+    if (room.economyMode === nextEcon) return;
+    room.economyMode = nextEcon;
     broadcastRoom(io, room);
   });
 
@@ -662,8 +718,10 @@ export function registerSaltlineSocketHandlers(io, socket) {
       target.alive = false;
       target.deaths++;
       attacker.kills++;
-      const reward = KILL_REWARD + (payload.headshot ? HEADSHOT_BONUS : 0);
-      attacker.money = Math.min(MAX_MONEY, attacker.money + reward);
+      const isFree = (room.economyMode || 'cs') === 'free';
+      const maxMoney = isFree ? FREE_MAX_MONEY : CS_MAX_MONEY;
+      const reward = getKillReward(attacker.activeWeapon, isFree) + (payload.headshot ? HEADSHOT_BONUS : 0);
+      attacker.money = Math.min(maxMoney, attacker.money + reward);
 
       const killerPos = attacker.lastPos
         ? { x: attacker.lastPos.x, y: attacker.lastPos.y, z: attacker.lastPos.z }
@@ -831,9 +889,13 @@ export function registerSaltlineSocketHandlers(io, socket) {
         target.alive = false;
         target.deaths++;
         if (target.id !== attacker.id) {
+          const isFree = (room.economyMode || 'cs') === 'free';
+          const maxMoney = isFree ? FREE_MAX_MONEY : CS_MAX_MONEY;
+          const heReward = getKillReward('he', isFree);
           attacker.kills++;
-          attacker.money = Math.min(MAX_MONEY, attacker.money + KILL_REWARD);
+          attacker.money = Math.min(maxMoney, attacker.money + heReward);
         }
+        const isFreeEv = (room.economyMode || 'cs') === 'free';
         io.to(`sl:${room.roomCode}`).emit('sl:p_killed', {
           victimId: target.id,
           victimName: target.name,
@@ -842,7 +904,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
           killerPos: { x: ex, y: ey, z: ez },
           weapon: 'he',
           headshot: false,
-          reward: target.id === attacker.id ? 0 : KILL_REWARD,
+          reward: target.id === attacker.id ? 0 : getKillReward('he', isFreeEv),
           scores: room.scores
         });
       }

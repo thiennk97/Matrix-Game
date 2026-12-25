@@ -141,7 +141,7 @@
       adsFov: 56, muzzleZ: -0.42, soundClass: 'smg', opticType: 'reflex_dot', opticColor: '#22d3ee', scope: false
     },
     pac9: {
-      id: 'pac9', name: 'PAC-9 Carbine', slot: 'primary', price: 0,
+      id: 'pac9', name: 'PAC-9 Carbine', slot: 'primary', price: 2200,
       dmg: 28, pellets: 1, magSize: 30, reserveMax: 150, reloadSec: 2.1,
       fireDelayMs: 85, auto: true,
       baseSpread: 0.012, adsSpread: 0.0016, moveInacc: 0.013, jumpInacc: 0.045,
@@ -349,7 +349,7 @@
       key: '4',
       label: '4. RIFLES & SNIPERS',
       items: [
-        { key: '1', id: 'pac9', price: 0, label: 'PAC-9 Carbine (Mặc định)' },
+        { key: '1', id: 'pac9', price: 2200, label: 'PAC-9 Carbine (41 • 5.56mm)' },
         { key: '2', id: 'ak47', price: 2500, label: 'AK-47 (Spray • Headshot)' },
         { key: '3', id: 'm4a1', price: 2700, label: 'M4A1-S (EOTech • Giảm thanh)' },
         { key: '4', id: 'aug', price: 3300, label: 'Steyr AUG A3 (ACOG 2×)' },
@@ -3926,11 +3926,11 @@ float wpnNoise(vec3 x) {
       <span class="slmp-money">$${me.money ?? 0}</span>
       <span class="slmp-buy-hint">[4] 💣 HE (${heN}) • [5] ⚡ FLASH (${flN}) • [B] Mua • [Giữ Q] Ngắm</span>
     `;
-    const pW = WEAPONS[me.primaryWeapon] || WEAPONS.pac9;
+    const pW = me.primaryWeapon ? WEAPONS[me.primaryWeapon] : null;
     const sW = WEAPONS[me.secondaryWeapon] || WEAPONS.usp;
     const mW = WEAPONS[me.meleeWeapon || 'knife'] || WEAPONS.knife;
     arsenalEl.innerHTML = `
-      <div class="slmp-wslot ${curWId === pW.id ? 'active' : ''}">[1] ${pW.name} (${pW.dmg}${pW.pellets > 1 ? '×' + pW.pellets : ''} DMG)</div>
+      <div class="slmp-wslot ${pW && curWId === pW.id ? 'active' : ''}" style="opacity:${pW ? 0.98 : 0.42}">[1] ${pW ? `${pW.name} (${pW.dmg}${pW.pellets > 1 ? '×' + pW.pellets : ''} DMG)` : 'Chưa có súng chính [B]'}</div>
       <div class="slmp-wslot ${curWId === sW.id ? 'active' : ''}">[2] ${sW.name} (${sW.dmg} DMG)</div>
       <div class="slmp-wslot ${curWId === mW.id ? 'active' : ''}">[3] ${mW.name} (${mW.dmg}/${mW.heavyDmg})</div>
       <div class="slmp-wslot ${curWId === 'he_hand' ? 'active' : ''}" style="opacity:${heN > 0 ? 0.98 : 0.42}">[4] 💣 Bom Nổ (×${heN})</div>
@@ -4141,9 +4141,9 @@ float wpnNoise(vec3 x) {
       G.hud.message(`${type === 'flash' ? '⚡ Bom Choáng' : '💣 Bom Nổ'} (${powerLabel})!`, 1.2);
     }
 
-    // Auto-switch back to primary gun cleanly when out of this grenade type
+    // Auto-switch back to primary (or pistol if no primary in CS Pistol Round!) when out of grenades
     if (nextCnt <= 0) {
-      const backW = me.primaryWeapon || 'pac9';
+      const backW = me.primaryWeapon || me.secondaryWeapon || 'usp';
       setTimeout(() => {
         if (localHeldGrenade === 'he_hand' || localHeldGrenade === 'flash_hand') {
           equipLocalWeapon(backW);
@@ -4546,6 +4546,10 @@ float wpnNoise(vec3 x) {
               <button class="${(currentRoom.mapId || 'cs_italy') === 'cs_italy' ? 'active' : ''}" id="slmp-map-italy" ${isHost ? '' : 'disabled'}>🏛️ cs_italy</button>
               <button class="${currentRoom.mapId === 'berth4' ? 'active' : ''}" id="slmp-map-berth" ${isHost ? '' : 'disabled'}>🚢 Berth 4</button>
             </div>
+            <div class="slmp-seg" style="width:260px">
+              <button class="${(currentRoom.economyMode || 'cs') === 'cs' ? 'active' : ''}" id="slmp-ec-cs" ${isHost ? '' : 'disabled'}>💰 Kinh tế CS ($800)</button>
+              <button class="${currentRoom.economyMode === 'free' ? 'active' : ''}" id="slmp-ec-free" ${isHost ? '' : 'disabled'}>💎 Tự do ($99k)</button>
+            </div>
             ${currentRoom.mode === 'tdm' ? `<div style="display:flex;gap:6px"><button class="slmp-btn cyan" id="slmp-sw-blue">Vào Đội Xanh</button><button class="slmp-btn danger" id="slmp-sw-red">Vào Đội Đỏ</button></div>` : ''}
           </div>
           <div class="slmp-players">
@@ -4568,6 +4572,8 @@ float wpnNoise(vec3 x) {
         lobbyEl.querySelector('#slmp-m-tdm').onclick = () => socket.emit('sl:set_mode', { mode: 'tdm' });
         lobbyEl.querySelector('#slmp-map-italy').onclick = () => socket.emit('sl:set_map', { mapId: 'cs_italy' });
         lobbyEl.querySelector('#slmp-map-berth').onclick = () => socket.emit('sl:set_map', { mapId: 'berth4' });
+        lobbyEl.querySelector('#slmp-ec-cs').onclick = () => socket.emit('sl:set_economy', { economyMode: 'cs' });
+        lobbyEl.querySelector('#slmp-ec-free').onclick = () => socket.emit('sl:set_economy', { economyMode: 'free' });
       }
       const swB = lobbyEl.querySelector('#slmp-sw-blue');
       const swR = lobbyEl.querySelector('#slmp-sw-red');
