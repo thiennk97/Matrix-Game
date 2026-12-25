@@ -2062,22 +2062,98 @@ float wpnNoise(vec3 x) {
     const clone = tpl.clone(true);
     const wDef = WEAPONS[wId] || WEAPONS[key];
     if (wDef && wDef.grenadeType) {
-      clone.position.set(0.01, 0.02, -0.02);
-      clone.rotation.set(0.2, 0.2, 0);
+      clone.position.set(0.0, 0.02, -0.02);
+      clone.rotation.set(0.15, 0.25, 0);
     } else if (wDef && wDef.melee) {
       // Hold knife / axe / katana / chicken blade-forward & clearly visible in right hand
-      clone.position.set(0.01, 0.03, -0.14);
-      clone.rotation.set(-0.35, 0.12, 0.15);
+      clone.position.set(0.01, 0.04, -0.14);
+      clone.rotation.set(-0.25, 0.08, 0.12);
     } else if (wDef && wDef.slot === 'secondary') {
-      clone.position.set(0.0, 0.03, -0.11);
-      clone.rotation.set(0.05, 0, 0);
+      clone.position.set(0.0, 0.04, -0.10);
+      clone.rotation.set(0.0, 0.0, 0);
     } else {
-      // Rifles / SMGs / Shotguns / Snipers
-      clone.position.set(-0.02, 0.04, -0.22);
-      clone.rotation.set(0.06, 0.06, 0);
+      // Rifles / SMGs / Shotguns / Snipers: stock near right shoulder, handguard in left hand
+      clone.position.set(-0.04, 0.04, -0.16);
+      clone.rotation.set(0.0, 0.16, 0);
     }
     entry.weaponMount.add(clone);
     entry.mountedWeaponId = wId;
+  }
+
+  let _tpP0, _tpP1, _tpCurDir, _tpTgtDir, _tpDeltaQ, _tpParentQ, _tpCurW, _tpHandLocal, _tpModelInv, _tpModelQ;
+  function ensureTpScratch() {
+    if (_tpP0) return;
+    _tpP0 = new THREE.Vector3();
+    _tpP1 = new THREE.Vector3();
+    _tpCurDir = new THREE.Vector3();
+    _tpTgtDir = new THREE.Vector3();
+    _tpDeltaQ = new THREE.Quaternion();
+    _tpParentQ = new THREE.Quaternion();
+    _tpCurW = new THREE.Quaternion();
+    _tpHandLocal = new THREE.Vector3();
+    _tpModelInv = new THREE.Matrix4();
+    _tpModelQ = new THREE.Quaternion();
+  }
+
+  // Analytically aim a rigged Mixamo arm/forearm bone toward a model-local direction (zero GC)
+  function aimBoneLocal(bone, child, modelWorldQ, lx, ly, lz) {
+    if (!bone || !child || !bone.parent) return;
+    bone.updateMatrixWorld(true);
+    bone.getWorldPosition(_tpP0);
+    child.getWorldPosition(_tpP1);
+    _tpCurDir.copy(_tpP1).sub(_tpP0);
+    if (_tpCurDir.lengthSq() < 1e-8) return;
+    _tpCurDir.normalize();
+    _tpTgtDir.set(lx, ly, lz).normalize().applyQuaternion(modelWorldQ);
+    _tpDeltaQ.setFromUnitVectors(_tpCurDir, _tpTgtDir);
+    bone.parent.getWorldQuaternion(_tpParentQ);
+    bone.getWorldQuaternion(_tpCurW);
+    _tpDeltaQ.multiply(_tpCurW);
+    bone.quaternion.copy(_tpParentQ.invert().multiply(_tpDeltaQ));
+    bone.updateMatrixWorld(true);
+  }
+
+  function applyRemoteWeaponPose(e) {
+    if (!e || !e.bones || !e.modelRoot) return;
+    ensureTpScratch();
+    e.modelRoot.updateMatrixWorld(true);
+    e.modelRoot.getWorldQuaternion(_tpModelQ);
+
+    const wId = e.activeWeapon || 'usp';
+    const wDef = WEAPONS[wId];
+    const pitch = Math.max(-0.55, Math.min(0.55, e.targetPitch || 0));
+    const pSin = Math.sin(pitch) * 0.65;
+    const b = e.bones;
+
+    if (wDef && (wDef.melee || wDef.grenadeType)) {
+      // Tactical 1-handed melee / grenade combat ready pose
+      aimBoneLocal(b.rArm, b.rForeArm, _tpModelQ, 0.32, -0.45 + pSin * 0.4, -0.82);
+      aimBoneLocal(b.rForeArm, b.rHand, _tpModelQ, -0.10, 0.35 + pSin * 0.6, -0.92);
+      aimBoneLocal(b.lArm, b.lForeArm, _tpModelQ, -0.25, -0.68, -0.68);
+      aimBoneLocal(b.lForeArm, b.lHand, _tpModelQ, 0.25, 0.15, -0.95);
+    } else if (wDef && wDef.slot === 'secondary') {
+      // 2-handed tactical pistol stance
+      aimBoneLocal(b.rArm, b.rForeArm, _tpModelQ, 0.15, -0.28 + pSin * 0.5, -0.94);
+      aimBoneLocal(b.rForeArm, b.rHand, _tpModelQ, -0.22, 0.14 + pSin * 0.7, -0.96);
+      aimBoneLocal(b.lArm, b.lForeArm, _tpModelQ, 0.20, -0.30 + pSin * 0.5, -0.93);
+      aimBoneLocal(b.lForeArm, b.lHand, _tpModelQ, 0.45, 0.14 + pSin * 0.7, -0.88);
+    } else {
+      // 2-handed tactical rifle / SMG / shotgun / sniper aiming stance
+      aimBoneLocal(b.rArm, b.rForeArm, _tpModelQ, 0.35, -0.55 + pSin * 0.45, -0.75);
+      aimBoneLocal(b.rForeArm, b.rHand, _tpModelQ, -0.35, 0.25 + pSin * 0.75, -0.90);
+      aimBoneLocal(b.lArm, b.lForeArm, _tpModelQ, 0.15, -0.50 + pSin * 0.45, -0.85);
+      aimBoneLocal(b.lForeArm, b.lHand, _tpModelQ, 0.65, 0.25 + pSin * 0.75, -0.72);
+    }
+
+    // Snap Layer-0 weaponMount (scale 1.0, child of modelRoot) directly to RightHand position
+    if (e.weaponMount && b.rHand) {
+      b.rHand.getWorldPosition(_tpHandLocal);
+      _tpModelInv.copy(e.modelRoot.matrixWorld).invert();
+      _tpHandLocal.applyMatrix4(_tpModelInv);
+      e.weaponMount.position.copy(_tpHandLocal);
+      const kick = e.recoilKick || 0;
+      e.weaponMount.rotation.set(pitch + kick * 0.14, 0, 0);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -2544,12 +2620,17 @@ float wpnNoise(vec3 x) {
         ? { body: 0x7eaee6, visor: 0x0ea5e9, visorInt: 1.8 }
         : { body: 0xdcb87e, visor: 0xf97316, visorInt: 1.7 });
 
-    let rightHandBone = null;
-    let headBone = null;
+    const bones = {};
     model.traverse((obj) => {
       if (obj.isBone) {
-        if (obj.name === 'mixamorigRightHand' || obj.name === 'mixamorig:RightHand') rightHandBone = obj;
-        if (obj.name === 'mixamorigHead' || obj.name === 'mixamorig:Head') headBone = obj;
+        const bn = (obj.name || '').replace('mixamorig:', 'mixamorig');
+        if (bn === 'mixamorigRightArm') bones.rArm = obj;
+        else if (bn === 'mixamorigRightForeArm') bones.rForeArm = obj;
+        else if (bn === 'mixamorigRightHand') bones.rHand = obj;
+        else if (bn === 'mixamorigLeftArm') bones.lArm = obj;
+        else if (bn === 'mixamorigLeftForeArm') bones.lForeArm = obj;
+        else if (bn === 'mixamorigLeftHand') bones.lHand = obj;
+        else if (bn === 'mixamorigHead') bones.head = obj;
       }
       if (obj.isMesh) {
         obj.layers.set(0);
@@ -2591,25 +2672,19 @@ float wpnNoise(vec3 x) {
 
     const weaponMount = new THREE.Group();
     weaponMount.name = 'tp_weapon_mount';
-    // RightHand local +X=Right, +Y=Down, +Z=Forward (-Z world) -> rotX=PI aligns weapon -Z forward & +Y up!
-    weaponMount.position.set(0.0, 0.08, 0.04);
-    weaponMount.rotation.set(Math.PI, 0, 0);
-    if (rightHandBone) {
-      rightHandBone.add(weaponMount);
-    } else {
-      weaponMount.position.set(0.28, 1.18, -0.22);
-      weaponMount.rotation.set(0, 0, 0);
-      model.add(weaponMount);
-    }
+    // Attach directly to modelRoot (scale 1.0) so Mixamo's 0.01 bone scale never shrinks weapons!
+    weaponMount.position.set(0.17, 1.30, -0.34);
+    model.add(weaponMount);
 
     entry.pivots = null;
     entry.mixer = mixer;
     entry.actions = actions;
     entry.currentAnim = 'idle';
-    entry.rightHandBone = rightHandBone;
-    entry.headBone = headBone;
+    entry.bones = bones;
+    entry.headBone = bones.head || null;
     entry.weaponMount = weaponMount;
     entry.mountedWeaponId = '';
+    entry.recoilKick = 0;
     entry.modelRoot = model;
     entry.loadedSkinId = visualKey;
     entry.group.add(model);
@@ -3398,6 +3473,7 @@ float wpnNoise(vec3 x) {
           e.actions.run.timeScale = Math.max(0.85, Math.min(1.45, spd / 5.4));
         }
         e.mixer.update(dt);
+        if (e.recoilKick > 0) e.recoilKick = Math.max(0, e.recoilKick - dt * 8);
         if (e.headBone) {
           e.headBone.rotation.x += Math.max(-0.45, Math.min(0.45, -(e.targetPitch || 0) * 0.55));
         }
@@ -3405,6 +3481,7 @@ float wpnNoise(vec3 x) {
           const targetScaleY = e.crouch ? 0.74 : 1.0;
           e.modelRoot.scale.y += (targetScaleY - e.modelRoot.scale.y) * k;
         }
+        applyRemoteWeaponPose(e);
       } else if (e.modelRoot) {
         const targetScaleY = e.crouch ? 0.72 : 1.0;
         e.modelRoot.scale.y += (targetScaleY - e.modelRoot.scale.y) * k;
@@ -3517,7 +3594,14 @@ float wpnNoise(vec3 x) {
     socket.on('sl:p_shoot', (sh) => {
       if (!mpActive || !G.fx) return;
       const shooterEntry = remotePlayers.get(sh.id);
-      if (shooterEntry) shooterEntry.lastShotAt = performance.now();
+      if (shooterEntry) {
+        shooterEntry.lastShotAt = performance.now();
+        shooterEntry.recoilKick = 1.0;
+        if (sh.weapon && shooterEntry.activeWeapon !== sh.weapon) {
+          shooterEntry.activeWeapon = sh.weapon;
+          syncRemoteWeaponMesh(shooterEntry);
+        }
+      }
       const from = _scOrigin.set(sh.ox, sh.oy, sh.oz);
       const to = _scTarget.set(sh.tx, sh.ty, sh.tz);
       _scDir.copy(to).sub(from).normalize();
