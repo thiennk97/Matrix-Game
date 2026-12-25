@@ -749,9 +749,17 @@ float wpnNoise(vec3 x) {
   let grenadeChargeT = 0;
 
   function getActiveWeaponId() {
-    if (localHeldGrenade) return localHeldGrenade;
     const me = getMyPlayer();
-    return (me && me.activeWeapon) || 'pac9';
+    if (localHeldGrenade) {
+      if (localHeldGrenade === 'he_hand' && (!me || (me.heCount || 0) <= 0)) {
+        localHeldGrenade = null;
+      } else if (localHeldGrenade === 'flash_hand' && (!me || (me.flashCount || 0) <= 0)) {
+        localHeldGrenade = null;
+      } else {
+        return localHeldGrenade;
+      }
+    }
+    return (me && (me.activeWeapon || me.secondaryWeapon || me.meleeWeapon)) || 'usp';
   }
 
   function getActiveWeaponDef() {
@@ -3225,6 +3233,9 @@ float wpnNoise(vec3 x) {
     socket.on('sl:match_start', async (room) => {
       currentRoom = room;
       mpActive = true;
+      localHeldGrenade = null;
+      grenadeCharging = false;
+      grenadeChargeT = 0;
       resetAllWeaponAmmo();
       activatePvpHooks();
       closeLobby();
@@ -3422,6 +3433,9 @@ float wpnNoise(vec3 x) {
       clearLocalDeathCam();
       hideRespawnBanner();
       closeBuyMenu();
+      localHeldGrenade = null;
+      grenadeCharging = false;
+      grenadeChargeT = 0;
       resetAllWeaponAmmo();
       customReloadT = -1;
       awpZoomStage = 0;
@@ -3530,9 +3544,11 @@ float wpnNoise(vec3 x) {
 
   function equipLocalWeapon(weaponId) {
     const wDef = WEAPONS[weaponId];
-    if (!wDef) return;
+    if (!wDef) return false;
     const target = getMyPlayer();
-    if (!target) return;
+    if (!target) return false;
+    if (weaponId === 'he_hand' && (target.heCount || 0) <= 0) return false;
+    if (weaponId === 'flash_hand' && (target.flashCount || 0) <= 0) return false;
     grenadeCharging = false;
     grenadeChargeT = 0;
     if (wDef.grenadeType) {
@@ -3702,29 +3718,52 @@ float wpnNoise(vec3 x) {
       const me = getMyPlayer();
       if (!me || !G || !G.player || !G.player.alive) return;
       const curActive = getActiveWeaponId();
-      if (e.code === 'Digit1' && me.primaryWeapon && curActive !== me.primaryWeapon) {
-        equipLocalWeapon(me.primaryWeapon);
-        if (mpActive && socket) socket.emit('sl:weapon_switch', { weaponId: me.primaryWeapon });
-      } else if (e.code === 'Digit2' && me.secondaryWeapon && curActive !== me.secondaryWeapon) {
-        equipLocalWeapon(me.secondaryWeapon);
-        if (mpActive && socket) socket.emit('sl:weapon_switch', { weaponId: me.secondaryWeapon });
+      if (e.code === 'Digit1') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!me.primaryWeapon) {
+          if (G.hud && G.hud.message) G.hud.message('Chưa có súng chính! Nhấn [B] để mua', 1.6);
+          playMechanicalClick(360, 0.04, 0.1);
+        } else if (curActive !== me.primaryWeapon) {
+          equipLocalWeapon(me.primaryWeapon);
+          if (mpActive && socket) socket.emit('sl:weapon_switch', { weaponId: me.primaryWeapon });
+        }
+      } else if (e.code === 'Digit2') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!me.secondaryWeapon) {
+          if (G.hud && G.hud.message) G.hud.message('Chưa có súng lục! Nhấn [B][1] để mua', 1.6);
+          playMechanicalClick(360, 0.04, 0.1);
+        } else if (curActive !== me.secondaryWeapon) {
+          equipLocalWeapon(me.secondaryWeapon);
+          if (mpActive && socket) socket.emit('sl:weapon_switch', { weaponId: me.secondaryWeapon });
+        }
       } else if (e.code === 'Digit3') {
-        const mw = me.meleeWeapon || 'knife';
-        if (curActive !== mw) {
+        e.preventDefault();
+        e.stopPropagation();
+        const mw = me.meleeWeapon;
+        if (!mw || !WEAPONS[mw]) {
+          if (G.hud && G.hud.message) G.hud.message('Chưa có vũ khí cận chiến! Nhấn [B][7] để mua', 1.6);
+          playMechanicalClick(360, 0.04, 0.1);
+        } else if (curActive !== mw) {
           equipLocalWeapon(mw);
           if (mpActive && socket) socket.emit('sl:weapon_switch', { weaponId: mw });
         }
       } else if (e.code === 'Digit4') {
+        e.preventDefault();
+        e.stopPropagation();
         if ((me.heCount || 0) <= 0) {
-          if (G.hud && G.hud.message) G.hud.message('Hết Bom Nổ! Nhấn [B][8][4] để mua', 1.6);
+          if (G.hud && G.hud.message) G.hud.message('Không có Bom Nổ! Nhấn [B][8][4] để mua', 1.6);
           playMechanicalClick(360, 0.04, 0.1);
         } else if (curActive !== 'he_hand') {
           equipLocalWeapon('he_hand');
           if (G.hud && G.hud.message) G.hud.message('💣 Bom Nổ • Nhấn nhẹ: ném gần | Giữ chuột trái: gồng ném xa | [Q]: tung nhẹ', 2.2);
         }
       } else if (e.code === 'Digit5') {
+        e.preventDefault();
+        e.stopPropagation();
         if ((me.flashCount || 0) <= 0) {
-          if (G.hud && G.hud.message) G.hud.message('Hết Bom Choáng! Nhấn [B][8][3] để mua', 1.6);
+          if (G.hud && G.hud.message) G.hud.message('Không có Bom Choáng! Nhấn [B][8][3] để mua', 1.6);
           playMechanicalClick(360, 0.04, 0.1);
         } else if (curActive !== 'flash_hand') {
           equipLocalWeapon('flash_hand');
@@ -3916,7 +3955,7 @@ float wpnNoise(vec3 x) {
     const heN = me.heCount ?? 0;
     const flN = me.flashCount ?? 0;
     const curWId = getActiveWeaponId();
-    const sig = `${hpVal}|${me.money}|${me.armor}|${me.primaryWeapon}|${me.secondaryWeapon}|${curWId}|${heN}|${flN}`;
+    const sig = `${hpVal}|${me.money}|${me.armor}|${me.primaryWeapon}|${me.secondaryWeapon}|${me.meleeWeapon || ''}|${curWId}|${heN}|${flN}`;
     if (!force && sig === lastEconSig) return;
     lastEconSig = sig;
     const hpCls = hpVal > 60 ? 'ok' : (hpVal > 30 ? 'warn' : '');
@@ -3928,11 +3967,11 @@ float wpnNoise(vec3 x) {
     `;
     const pW = me.primaryWeapon ? WEAPONS[me.primaryWeapon] : null;
     const sW = WEAPONS[me.secondaryWeapon] || WEAPONS.usp;
-    const mW = WEAPONS[me.meleeWeapon || 'knife'] || WEAPONS.knife;
+    const mW = me.meleeWeapon ? WEAPONS[me.meleeWeapon] : null;
     arsenalEl.innerHTML = `
       <div class="slmp-wslot ${pW && curWId === pW.id ? 'active' : ''}" style="opacity:${pW ? 0.98 : 0.42}">[1] ${pW ? `${pW.name} (${pW.dmg}${pW.pellets > 1 ? '×' + pW.pellets : ''} DMG)` : 'Chưa có súng chính [B]'}</div>
       <div class="slmp-wslot ${curWId === sW.id ? 'active' : ''}">[2] ${sW.name} (${sW.dmg} DMG)</div>
-      <div class="slmp-wslot ${curWId === mW.id ? 'active' : ''}">[3] ${mW.name} (${mW.dmg}/${mW.heavyDmg})</div>
+      <div class="slmp-wslot ${mW && curWId === mW.id ? 'active' : ''}" style="opacity:${mW ? 0.98 : 0.42}">[3] ${mW ? `${mW.name} (${mW.dmg}/${mW.heavyDmg})` : 'Chưa có cận chiến [B][7]'}</div>
       <div class="slmp-wslot ${curWId === 'he_hand' ? 'active' : ''}" style="opacity:${heN > 0 ? 0.98 : 0.42}">[4] 💣 Bom Nổ (×${heN})</div>
       <div class="slmp-wslot ${curWId === 'flash_hand' ? 'active' : ''}" style="opacity:${flN > 0 ? 0.98 : 0.42}">[5] ⚡ Bom Choáng (×${flN})</div>
     `;

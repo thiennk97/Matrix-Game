@@ -225,6 +225,7 @@ function startNextRound(io, room) {
         p.armor = 0;
         p.primaryWeapon = '';
         p.secondaryWeapon = 'usp';
+        p.meleeWeapon = 'knife';
         p.activeWeapon = 'usp';
         p.heCount = 0;
         p.flashCount = 0;
@@ -384,7 +385,7 @@ function startMatch(io, room) {
     p.money = isCsEcon ? CS_START_MONEY : FREE_START_MONEY;
     p.primaryWeapon = isCsEcon ? '' : 'pac9';
     p.secondaryWeapon = 'usp';
-    p.meleeWeapon = p.meleeWeapon || 'knife';
+    p.meleeWeapon = 'knife';
     p.activeWeapon = isCsEcon ? 'usp' : 'pac9';
     p.heCount = isCsEcon ? 0 : 1;
     p.flashCount = isCsEcon ? 0 : 2;
@@ -477,10 +478,12 @@ export function registerSaltlineSocketHandlers(io, socket) {
       hp: 100,
       armor: 0,
       money: CS_START_MONEY,
-      primaryWeapon: 'pac9',
+      primaryWeapon: '',
       secondaryWeapon: 'usp',
       meleeWeapon: 'knife',
-      activeWeapon: 'pac9',
+      activeWeapon: 'usp',
+      heCount: 0,
+      flashCount: 0,
       alive: true,
       spawnSide: initSide,
       spawnIdx: (room.sideSpawnCursor[initSide]++) % 4,
@@ -520,6 +523,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
     const spawnIdx = (room.sideSpawnCursor[spawnSide]++) % 4;
     const skinId = pickSkin(room, spawnSide);
 
+    const isCsEcon = (room.economyMode || 'cs') === 'cs';
     room.players.set(playerId, {
       id: playerId,
       socketId: socket.id,
@@ -529,11 +533,13 @@ export function registerSaltlineSocketHandlers(io, socket) {
       deaths: 0,
       hp: 100,
       armor: 0,
-      money: CS_START_MONEY,
-      primaryWeapon: 'pac9',
+      money: isCsEcon ? CS_START_MONEY : FREE_START_MONEY,
+      primaryWeapon: isCsEcon ? '' : 'pac9',
       secondaryWeapon: 'usp',
       meleeWeapon: 'knife',
-      activeWeapon: 'pac9',
+      activeWeapon: isCsEcon ? 'usp' : 'pac9',
+      heCount: isCsEcon ? 0 : 1,
+      flashCount: isCsEcon ? 0 : 2,
       alive: true,
       spawnSide,
       spawnIdx,
@@ -920,7 +926,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
     if (!room) return;
     const p = room.players.get(link.playerId);
     if (!p) return;
-    if (weaponId === p.primaryWeapon || weaponId === p.secondaryWeapon || weaponId === (p.meleeWeapon || 'knife')) {
+    if (weaponId && (weaponId === p.primaryWeapon || weaponId === p.secondaryWeapon || (p.meleeWeapon && weaponId === p.meleeWeapon))) {
       p.activeWeapon = weaponId;
       broadcastRoom(io, room);
     }
