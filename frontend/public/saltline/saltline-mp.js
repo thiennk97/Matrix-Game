@@ -1801,6 +1801,8 @@
       if (G.input && typeof G.input.update === 'function') {
         const origInputUpdate = G.input.update.bind(G.input);
         G.input.update = (dt) => {
+          const preDx = G.input.look ? G.input.look.dx : 0;
+          const preDy = G.input.look ? G.input.look.dy : 0;
           origInputUpdate(dt);
           rawAdsHeld = Boolean(G.input.ads);
           const w = getActiveWeaponDef();
@@ -1808,6 +1810,33 @@
             G.input.ads = false;
           } else if (qAdsToggle && G.player && G.player.alive && !buyMenuOpen && customReloadT < 0) {
             G.input.ads = true;
+          }
+
+          // Auto-reduce turn speed when holding Q / ADS (~35%) and sniper scope (~15% / 9%)
+          if (G.input.look) {
+            const adsVal = G.player ? (G.player.ads || 0) : 0;
+            const aiming = Boolean(G.input.ads || adsVal > 0.25 || awpZoomStage > 0);
+            if (aiming) {
+              const engineScale = Math.max(0.2, 1 - 0.4 * adsVal);
+              let kbTarget = 0.35;
+              let mouseTarget = null;
+              if (w && w.scope && awpZoomStage >= 2) {
+                kbTarget = 0.09;
+                mouseTarget = 0.14;
+              } else if (w && w.scope && awpZoomStage === 1) {
+                kbTarget = 0.15;
+                mouseTarget = 0.24;
+              } else if (w && w.opticType === 'acog') {
+                kbTarget = 0.28;
+                mouseTarget = 0.42;
+              }
+              const kbDx = G.input.look.dx - preDx;
+              const kbDy = G.input.look.dy - preDy;
+              const kbMul = Math.min(1, kbTarget / engineScale);
+              const mouseMul = mouseTarget !== null ? Math.min(1, mouseTarget / engineScale) : 1;
+              G.input.look.dx = preDx * mouseMul + kbDx * kbMul;
+              G.input.look.dy = preDy * mouseMul + kbDy * kbMul;
+            }
           }
         };
       }
