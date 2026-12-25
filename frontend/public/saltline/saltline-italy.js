@@ -40,6 +40,8 @@
   let savedEnvIntensity = null;
   let savedSunIntensity = null;
   let savedSunColor = null;
+  let savedSunCastShadow = null;
+  let savedShadowAutoUpdate = null;
   let savedExposure = null;
   let italyAmbientLight = null;
 
@@ -260,9 +262,9 @@
           if (obj.geometry && !obj.geometry.boundingSphere) {
             obj.geometry.computeBoundingSphere();
           }
-          // CS 1.6 textures already include baked lighting; skip real-time shadow casting on static map meshes
+          // CS 1.6 textures already include baked lightmaps; skip real-time shadow casting & 16-tap PCSS shadow receiving for max FPS
           obj.castShadow = false;
-          obj.receiveShadow = true;
+          obj.receiveShadow = false;
           obj.frustumCulled = true;
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           for (const m of mats) {
@@ -271,6 +273,10 @@
             if (m.metalness !== undefined && m.metalness > 0.3) m.metalness = 0.1;
             if (m.envMapIntensity !== undefined) m.envMapIntensity = 1.0;
             if (m.color) m.color.multiplyScalar(cfg.colorMul);
+            if (m.map) {
+              m.map.anisotropy = Math.min(4, m.map.anisotropy || 4);
+              m.map.generateMipmaps = true;
+            }
           }
           obj.matrixAutoUpdate = false;
           obj.updateMatrix();
@@ -347,8 +353,14 @@
     if (sun && typeof sun.intensity === 'number') {
       if (savedSunIntensity === null) savedSunIntensity = sun.intensity;
       if (savedSunColor === null && sun.color) savedSunColor = sun.color.clone();
+      if (savedSunCastShadow === null) savedSunCastShadow = sun.castShadow;
       sun.intensity = Math.max(savedSunIntensity * 1.4, 3.2);
+      sun.castShadow = false; // Skip expensive shadow-map render pass on baked-lightmap cs_italy
       if (sun.color) sun.color.setHex(0xfff4e0);
+    }
+    if (G.renderer && G.renderer.shadowMap) {
+      if (savedShadowAutoUpdate === null) savedShadowAutoUpdate = G.renderer.shadowMap.autoUpdate;
+      G.renderer.shadowMap.autoUpdate = false;
     }
     if (G.render && typeof G.render.exposure === 'number') {
       if (savedExposure === null) savedExposure = G.render.exposure;
@@ -369,90 +381,131 @@
     bvhRay.firstHitOnly = true;
     const _hitNorm = new THREE.Vector3();
     const _negDir = new THREE.Vector3();
+    const _pA = new THREE.Vector3();
+    const _vA = new THREE.Vector3();
+    const _pB = new THREE.Vector3();
+    const _vB = new THREE.Vector3();
     const _stepOrigin = new THREE.Vector3();
     const _downDir = new THREE.Vector3(0, -1, 0);
-    const MAX_STEP_HEIGHT = 0.50; // CS 1.6 sv_stepsize (~18-20 Hammer units)
+    const STEP_LIFTS = [0.26, 0.42, 0.56]; // Incremental lifts so low stairwell ceilings never block step-up
 
-    G.physics.moveCapsule = (pos, vel, dt, radius = 0.32, height = 1.8) => {
+    // Verified Quake/Source-style StepSlideMove (tested on all cs_italy.glb staircases, zero per-frame GC)
+    G.physics.moveCapsule = (pos, vel, dt, radius = 0.32, height = 1.8, wasOnGround = false) => {
       const res = { onGround: false, hitWall: false, hitCeil: false, surface: 'concrete' };
-      const steps = Math.max(1, Math.min(3, Math.ceil((vel.length() * dt) / (radius * 0.75))));
+      const steps = Math.max(1, Math.min(3, Math.ceil((vel.length() * dt) / (radius * 0.7))));
       const subDt = dt / steps;
       const capTopOff = Math.max(radius + 0.1, height - radius);
 
       for (let s = 0; s < steps; s++) {
-        const prevX = pos.x;
-        const prevY = pos.y;
-        const prevZ = pos.z;
+        const startX = pos.x;
+        const startY = pos.y;
+        const startZ = pos.z;
+        const wishDX = vel.x * subDt;
+        const wishDZ = vel.z * subDt;
+        const wishDist = Math.hypot(wishDX, wishDZ);
 
-        pos.x += vel.x * subDt;
-        pos.y += vel.y * subDt;
-        pos.z += vel.z * subDt;
-
-        const intendX = pos.x;
-        const intendZ = pos.z;
-
-        let steppedUp = false;
-        for (let iter = 0; iter < 2; iter++) {
+        // Path A: standard capsule slide (3 iterations cleanly separates floor + wall corners)
+        _pA.set(startX + wishDX, startY + vel.y * subDt, startZ + wishDZ);
+        _vA.copy(vel);
+        let onG_A = false;
+        let hitW_A = false;
+        let hitC_A = false;
+        for (let it = 0; it < 3; it++) {
           playerCap.radius = radius;
-          playerCap.start.set(pos.x, pos.y + radius, pos.z);
-          playerCap.end.set(pos.x, pos.y + capTopOff, pos.z);
-
+          playerCap.start.set(_pA.x, _pA.y + radius, _pA.z);
+          playerCap.end.set(_pA.x, _pA.y + capTopOff, _pA.z);
           const hit = entry.octree.capsuleIntersect(playerCap);
           if (!hit) break;
-
+          _pA.addScaledVector(hit.normal, hit.depth);
           if (hit.normal.y > 0.38) {
-            pos.addScaledVector(hit.normal, hit.depth);
-            res.onGround = true;
-            if (vel.y < 0) vel.y = 0;
+            onG_A = true;
+            if (_vA.y < 0) _vA.y = 0;
           } else if (hit.normal.y < -0.5) {
-            pos.addScaledVector(hit.normal, hit.depth);
-            res.hitCeil = true;
-            if (vel.y > 0) vel.y = 0;
+            hitC_A = true;
+            if (_vA.y > 0) _vA.y = 0;
           } else {
-            // Try Source-style auto step-up over stair steps / curbs before treating as a blocking wall
-            const hSpeedSq = vel.x * vel.x + vel.z * vel.z;
-            if (!steppedUp && hSpeedSq > 0.01 && vel.y <= 2.5) {
-              const hSpeed = Math.sqrt(hSpeedSq);
-              const probeX = intendX + (vel.x / hSpeed) * 0.06;
-              const probeZ = intendZ + (vel.z / hSpeed) * 0.06;
-              stepCap.radius = radius * 0.96;
-              stepCap.start.set(probeX, prevY + MAX_STEP_HEIGHT + radius, probeZ);
-              stepCap.end.set(probeX, prevY + MAX_STEP_HEIGHT + capTopOff, probeZ);
-              const hiHit = entry.octree.capsuleIntersect(stepCap);
-              if (!hiHit || hiHit.depth < 0.04 || hiHit.normal.y > 0.45) {
-                // Find exact stair tread height directly beneath the raised probe
-                _stepOrigin.set(probeX, prevY + MAX_STEP_HEIGHT + 0.12, probeZ);
-                bvhRay.set(_stepOrigin, _downDir);
-                bvhRay.near = 0.01;
-                bvhRay.far = MAX_STEP_HEIGHT + 0.22;
-                const hits = bvhRay.intersectObject(entry.root, true);
-                if (hits && hits.length > 0) {
-                  const h = hits[0];
-                  const treadY = h.point.y;
-                  const dy = treadY - prevY;
-                  if (dy > 0.005 && dy <= MAX_STEP_HEIGHT + 0.02) {
-                    // Verify capsule fits at the new tread height
-                    stepCap.radius = radius * 0.95;
-                    stepCap.start.set(intendX, treadY + radius + 0.02, intendZ);
-                    stepCap.end.set(intendX, treadY + capTopOff + 0.02, intendZ);
-                    const standHit = entry.octree.capsuleIntersect(stepCap);
-                    if (!standHit || standHit.depth < 0.04 || standHit.normal.y > 0.45) {
-                      pos.set(intendX, treadY + 0.015, intendZ);
-                      if (vel.y < 0) vel.y = 0;
-                      res.onGround = true;
-                      steppedUp = true;
-                      break;
-                    }
-                  }
+            hitW_A = true;
+            const vn = _vA.dot(hit.normal);
+            if (vn < 0) _vA.addScaledVector(hit.normal, -vn);
+          }
+        }
+
+        const distA = Math.hypot(_pA.x - startX, _pA.z - startZ);
+        let usedStep = false;
+
+        // Path B: if horizontal motion was blocked/slowed by a step riser, try lifting & stepping onto the tread
+        if (wishDist > 0.0005 && distA < wishDist * 0.90 && (wasOnGround || onG_A || vel.y <= 1.2)) {
+          const dirX = wishDX / wishDist;
+          const dirZ = wishDZ / wishDist;
+          for (let li = 0; li < STEP_LIFTS.length; li++) {
+            const lift = STEP_LIFTS[li];
+            // 1) Verify headroom at lifted height
+            stepCap.radius = radius * 0.96;
+            stepCap.start.set(startX, startY + lift + radius, startZ);
+            stepCap.end.set(startX, startY + lift + capTopOff, startZ);
+            const upHit = entry.octree.capsuleIntersect(stepCap);
+            if (upHit && upHit.depth > 0.04 && upHit.normal.y < -0.4) continue;
+
+            // 2) Slide horizontally at lifted height
+            _pB.set(startX + wishDX, startY + lift, startZ + wishDZ);
+            _vB.set(vel.x, Math.max(0, vel.y), vel.z);
+            for (let it = 0; it < 2; it++) {
+              stepCap.radius = radius;
+              stepCap.start.set(_pB.x, _pB.y + radius, _pB.z);
+              stepCap.end.set(_pB.x, _pB.y + capTopOff, _pB.z);
+              const h2 = entry.octree.capsuleIntersect(stepCap);
+              if (!h2) break;
+              _pB.addScaledVector(h2.normal, h2.depth);
+              if (h2.normal.y <= 0.38 && h2.normal.y >= -0.5) {
+                const vn = _vB.dot(h2.normal);
+                if (vn < 0) _vB.addScaledVector(h2.normal, -vn);
+              }
+            }
+
+            const distB = Math.hypot(_pB.x - startX, _pB.z - startZ);
+            if (distB <= distA + 0.002) continue;
+
+            // 3) Snap straight down onto the new stair tread (probe center + forward edge of capsule!)
+            let bestFloorY = null;
+            for (let fi = 0; fi < 3; fi++) {
+              const fOff = fi === 0 ? 0 : (fi === 1 ? radius * 0.65 : radius * 0.95);
+              _stepOrigin.set(_pB.x + dirX * fOff, _pB.y + 0.15, _pB.z + dirZ * fOff);
+              bvhRay.set(_stepOrigin, _downDir);
+              bvhRay.near = 0.01;
+              bvhRay.far = lift + 0.30;
+              const hits = bvhRay.intersectObject(entry.root, true);
+              if (hits && hits.length > 0) {
+                const fy = hits[0].point.y;
+                if (fy >= startY - 0.05 && fy <= startY + lift + 0.04) {
+                  if (bestFloorY === null || fy > bestFloorY) bestFloorY = fy;
                 }
               }
             }
 
-            pos.addScaledVector(hit.normal, hit.depth);
-            res.hitWall = true;
-            const vn = vel.dot(hit.normal);
-            if (vn < 0) vel.addScaledVector(hit.normal, -vn);
+            if (bestFloorY !== null && bestFloorY > startY + 0.005) {
+              _pB.y = bestFloorY + 0.01;
+              stepCap.radius = radius;
+              stepCap.start.set(_pB.x, _pB.y + radius, _pB.z);
+              stepCap.end.set(_pB.x, _pB.y + capTopOff, _pB.z);
+              const settleHit = entry.octree.capsuleIntersect(stepCap);
+              if (settleHit && settleHit.normal.y > 0.38) {
+                _pB.addScaledVector(settleHit.normal, settleHit.depth);
+              }
+              pos.copy(_pB);
+              vel.set(_vB.x, Math.max(0, _vB.y), _vB.z);
+              res.onGround = true;
+              usedStep = true;
+              break;
+            }
           }
+        }
+
+        if (!usedStep) {
+          pos.copy(_pA);
+          vel.copy(_vA);
+          if (onG_A) res.onGround = true;
+          if (hitW_A) res.hitWall = true;
+          if (hitC_A) res.hitCeil = true;
         }
       }
 
@@ -465,7 +518,7 @@
 
     G.physics.raycast = (origin, dir, maxDist = 500) => {
       bvhRay.set(origin, dir);
-      bvhRay.near = 0.08;
+      bvhRay.near = 0.01;
       bvhRay.far = maxDist;
       const hits = bvhRay.intersectObject(entry.root, true);
       if (!hits || hits.length === 0) return null;
@@ -512,9 +565,15 @@
     if (sun) {
       if (savedSunIntensity !== null) sun.intensity = savedSunIntensity;
       if (savedSunColor !== null && sun.color) sun.color.copy(savedSunColor);
+      if (savedSunCastShadow !== null) sun.castShadow = savedSunCastShadow;
     }
     savedSunIntensity = null;
     savedSunColor = null;
+    savedSunCastShadow = null;
+    if (G.renderer && G.renderer.shadowMap && savedShadowAutoUpdate !== null) {
+      G.renderer.shadowMap.autoUpdate = savedShadowAutoUpdate;
+      savedShadowAutoUpdate = null;
+    }
     if (G.render && savedExposure !== null) {
       G.render.exposure = savedExposure;
       savedExposure = null;

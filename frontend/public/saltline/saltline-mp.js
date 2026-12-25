@@ -1314,13 +1314,17 @@ float wpnNoise(vec3 x) {
 
     const isCustomMap = Boolean(window.__SaltlineMaps && window.__SaltlineMaps.isActive());
     const preset = qualityMode === 'fast'
-      ? { name: 'low', scale: 0.72, msaa: 0, shadow: 1024, tex: 512, volSteps: 0, ao: false, planar: 0, bloom: false, motionBlur: false, rain: 0 }
+      ? { name: 'low', scale: 0.72, msaa: 0, shadow: 512, tex: 512, volSteps: 0, ao: false, planar: 0, bloom: false, motionBlur: false, rain: 0 }
       : qualityMode === 'high'
-        ? { name: 'medium', scale: 0.95, msaa: 2, shadow: 2048, tex: 1024, volSteps: 12, ao: true, planar: isCustomMap ? 0 : 0.5, bloom: true, motionBlur: false, rain: isCustomMap ? 0 : 0.75 }
-        : { name: 'low', scale: 0.86, msaa: 0, shadow: 1024, tex: 1024, volSteps: 0, ao: false, planar: 0, bloom: true, motionBlur: false, rain: isCustomMap ? 0 : 0.25 };
+        ? { name: 'medium', scale: 0.96, msaa: 2, shadow: 2048, tex: 1024, volSteps: 8, ao: true, planar: isCustomMap ? 0 : 0.5, bloom: true, motionBlur: false, rain: isCustomMap ? 0 : 0.75 }
+        : { name: 'low', scale: 0.85, msaa: 0, shadow: 1024, tex: 1024, volSteps: 0, ao: false, planar: 0, bloom: true, motionBlur: false, rain: isCustomMap ? 0 : 0.2 };
 
-    const shadowsOn = qualityMode !== 'fast';
+    // On baked-lightmap cs_italy, skip real-time shadow map pass completely for a huge GPU boost!
+    const shadowsOn = !isCustomMap && qualityMode !== 'fast';
     G.renderer.shadowMap.enabled = shadowsOn;
+    const dpr = window.devicePixelRatio || 1;
+    const maxDpr = qualityMode === 'fast' ? 1.0 : (qualityMode === 'high' ? 1.5 : 1.25);
+    G.renderer.setPixelRatio(Math.min(dpr, maxDpr));
     if (G.render && G.render.sun) {
       G.render.sun.castShadow = shadowsOn;
     }
@@ -2267,16 +2271,20 @@ float wpnNoise(vec3 x) {
     return { pos: s.pos.clone(), yaw: s.yaw };
   }
 
+  let sharedPuffMat = null;
   function spawnDeathPuffs(worldPos, count = 10) {
     if (!G || !G.scene || !THREE) return;
     if (!sharedPuffGeo) sharedPuffGeo = new THREE.SphereGeometry(0.11, 7, 6);
-    const matBase = new THREE.MeshBasicMaterial({ color: 0x991b1b, transparent: true, opacity: 0.72, depthWrite: false });
-    for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(sharedPuffGeo, i === 0 ? matBase : matBase.clone());
+    if (!sharedPuffMat) {
+      sharedPuffMat = new THREE.MeshBasicMaterial({ color: 0x6b2121, transparent: true, opacity: 0.65, depthWrite: false });
+    }
+    const maxC = Math.min(count, 14);
+    for (let i = 0; i < maxC; i++) {
+      const m = new THREE.Mesh(sharedPuffGeo, sharedPuffMat);
       m.position.set(
-        worldPos.x + (Math.random() - 0.5) * 0.35,
-        worldPos.y + 0.85 + Math.random() * 0.65,
-        worldPos.z + (Math.random() - 0.5) * 0.35
+        worldPos.x + (Math.random() - 0.5) * 0.45,
+        worldPos.y + 0.6 + Math.random() * 0.65,
+        worldPos.z + (Math.random() - 0.5) * 0.45
       );
       const ang = Math.random() * Math.PI * 2;
       const spd = 0.8 + Math.random() * 1.9;
@@ -2287,7 +2295,8 @@ float wpnNoise(vec3 x) {
         vy: 0.6 + Math.random() * 1.6,
         vz: Math.sin(ang) * spd,
         age: 0,
-        life: 0.55 + Math.random() * 0.35
+        life: 0.50 + Math.random() * 0.28,
+        sharedMat: true
       });
     }
   }
@@ -2298,7 +2307,7 @@ float wpnNoise(vec3 x) {
       pf.age += dt;
       if (pf.age >= pf.life) {
         G.scene.remove(pf.mesh);
-        pf.mesh.material.dispose();
+        if (!pf.sharedMat && pf.mesh.material) pf.mesh.material.dispose();
         deathPuffs.splice(i, 1);
         continue;
       }
@@ -2308,7 +2317,7 @@ float wpnNoise(vec3 x) {
       pf.mesh.position.z += pf.vz * dt;
       const frac = 1 - pf.age / pf.life;
       pf.mesh.scale.setScalar(0.8 + (1 - frac) * 1.6);
-      pf.mesh.material.opacity = frac * 0.72;
+      if (!pf.sharedMat && pf.mesh.material) pf.mesh.material.opacity = frac * 0.72;
     }
   }
 
@@ -3820,6 +3829,14 @@ float wpnNoise(vec3 x) {
     });
   }
 
+  let sharedBlastCoreGeo = null;
+  let sharedBlastFireGeo = null;
+  let sharedBlastRingGeo = null;
+  let sharedFlashCoreGeo = null;
+  let _grFwd = null;
+  let _grToFlash = null;
+  let lastFlashOpacity = '0';
+
   function throwGrenade(type, speedOverride) {
     if (!G || !G.player || !G.player.alive || !G.camera) return;
     const now = performance.now();
@@ -3842,16 +3859,31 @@ float wpnNoise(vec3 x) {
     else me.heCount = nextCnt;
     updateEconAndArsenal(true);
 
+    if (!_grFwd) _grFwd = new THREE.Vector3();
     const eye = G.player.eye || G.camera.position;
-    const fwd = G.player.forward ? G.player.forward.clone().normalize() : new THREE.Vector3(0, 0, -1).applyQuaternion(G.camera.quaternion);
-    const ox = eye.x + fwd.x * 0.55;
-    const oy = eye.y - 0.06 + fwd.y * 0.35;
-    const oz = eye.z + fwd.z * 0.55;
+    if (G.player.forward) _grFwd.copy(G.player.forward).normalize();
+    else _grFwd.set(0, 0, -1).applyQuaternion(G.camera.quaternion).normalize();
+
+    // Safe spawn raycast: NEVER spawn inside a ceiling, archway, or wall even when looking straight up (89 deg)!
+    let spawnDist = 0.42;
+    if (G.physics && typeof G.physics.raycast === 'function') {
+      const clearHit = G.physics.raycast(eye, _grFwd, 0.56);
+      if (clearHit && clearHit.dist < 0.52) {
+        spawnDist = Math.max(0.06, clearHit.dist - 0.14);
+      }
+    }
+    const ox = eye.x + _grFwd.x * spawnDist;
+    const oy = eye.y - 0.04 + _grFwd.y * spawnDist;
+    const oz = eye.z + _grFwd.z * spawnDist;
+
     const speed = typeof speedOverride === 'number' ? speedOverride : (speedOverride === true ? 5.8 : 13.0);
-    const upBoost = speed < 8 ? 2.1 : (speed > 15 ? 4.4 : 3.4);
-    const vx = fwd.x * speed + (G.player.vel ? G.player.vel.x * 0.35 : 0);
-    const vy = fwd.y * speed + upBoost + (G.player.vel ? G.player.vel.y * 0.25 : 0);
-    const vz = fwd.z * speed + (G.player.vel ? G.player.vel.z * 0.35 : 0);
+    // Reduce extra vertical arc boost when looking high up so high-angle throws fly cleanly instead of hitting the skybox roof
+    const baseUp = speed < 8 ? 2.0 : (speed > 15 ? 4.0 : 3.2);
+    const upScale = Math.max(0.05, 1.0 - Math.max(0, _grFwd.y) * 1.15);
+    const upBoost = baseUp * upScale;
+    const vx = _grFwd.x * speed + (G.player.vel ? G.player.vel.x * 0.35 : 0);
+    const vy = Math.min(14.5, _grFwd.y * speed + upBoost + (G.player.vel ? G.player.vel.y * 0.25 : 0));
+    const vz = _grFwd.z * speed + (G.player.vel ? G.player.vel.z * 0.35 : 0);
 
     playMechanicalClick(1350, 0.045, 0.18);
     spawnGrenadeProjectile(type, ox, oy, oz, vx, vy, vz, true);
@@ -3888,33 +3920,37 @@ float wpnNoise(vec3 x) {
       if (G.player && G.player.addShake && dist < 28) {
         G.player.addShake(Math.min(1.0, (1 - dist / 28) * 0.95));
       }
-      // Multi-layer fiery HE explosion: bright core + outer fireball + shockwave ring + smoke cloud
+      // Reuse shared blast geometries (zero geometry allocation stutter!)
+      if (!sharedBlastCoreGeo) sharedBlastCoreGeo = new THREE.SphereGeometry(0.45, 12, 8);
+      if (!sharedBlastFireGeo) sharedBlastFireGeo = new THREE.SphereGeometry(0.55, 12, 8);
+      if (!sharedBlastRingGeo) sharedBlastRingGeo = new THREE.RingGeometry(0.35, 0.65, 20);
+
       const coreMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.45, 14, 10),
+        sharedBlastCoreGeo,
         new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.98, depthWrite: false })
       );
       coreMesh.position.copy(pos);
       G.scene.add(coreMesh);
-      activeBlastFx.push({ mesh: coreMesh, t: 0, dur: 0.32, maxScale: 7.2 });
+      activeBlastFx.push({ mesh: coreMesh, t: 0, dur: 0.32, maxScale: 7.2, sharedGeo: true });
 
       const fireMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.55, 14, 10),
+        sharedBlastFireGeo,
         new THREE.MeshBasicMaterial({ color: 0xff6b1a, transparent: true, opacity: 0.88, depthWrite: false })
       );
       fireMesh.position.copy(pos);
       G.scene.add(fireMesh);
-      activeBlastFx.push({ mesh: fireMesh, t: 0, dur: 0.55, maxScale: 12.5 });
+      activeBlastFx.push({ mesh: fireMesh, t: 0, dur: 0.55, maxScale: 12.5, sharedGeo: true });
 
       const ringMesh = new THREE.Mesh(
-        new THREE.RingGeometry(0.35, 0.65, 24),
+        sharedBlastRingGeo,
         new THREE.MeshBasicMaterial({ color: 0xfdba74, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })
       );
       ringMesh.rotation.x = -Math.PI / 2;
       ringMesh.position.set(pos.x, pos.y + 0.12, pos.z);
       G.scene.add(ringMesh);
-      activeBlastFx.push({ mesh: ringMesh, t: 0, dur: 0.45, maxScale: 16.0 });
+      activeBlastFx.push({ mesh: ringMesh, t: 0, dur: 0.45, maxScale: 16.0, sharedGeo: true });
 
-      spawnDeathPuffs(pos, 22);
+      spawnDeathPuffs(pos, 14);
 
       if (gr.isLocal) {
         if (mpActive && socket) {
@@ -3930,38 +3966,36 @@ float wpnNoise(vec3 x) {
         }
       }
     } else {
-      // Flashbang detonation: white starburst + CS line-of-sight & look-angle blindness
       if (G.render && G.render.lightPool && G.render.lightPool.flash) {
         G.render.lightPool.flash(pos, 0xffffff, 260, 30, 0.22);
       }
+      if (!sharedFlashCoreGeo) sharedFlashCoreGeo = new THREE.SphereGeometry(0.45, 10, 8);
       const flashMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.45, 12, 8),
+        sharedFlashCoreGeo,
         new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.98, depthWrite: false })
       );
       flashMesh.position.copy(pos);
       G.scene.add(flashMesh);
-      activeBlastFx.push({ mesh: flashMesh, t: 0, dur: 0.34, maxScale: 9.0 });
+      activeBlastFx.push({ mesh: flashMesh, t: 0, dur: 0.34, maxScale: 9.0, sharedGeo: true });
 
       let blindStrength = 0;
       if (G.player && G.player.alive && dist < 26) {
-        const toFlash = pos.clone().sub(eye);
-        const dir = toFlash.clone().normalize();
+        if (!_grToFlash) _grToFlash = new THREE.Vector3();
+        if (!_grFwd) _grFwd = new THREE.Vector3();
+        _grToFlash.copy(pos).sub(eye).normalize();
         let blocked = false;
         if (G.physics && typeof G.physics.raycast === 'function' && dist > 0.6) {
-          const hit = G.physics.raycast(eye, dir, dist - 0.35);
+          const hit = G.physics.raycast(eye, _grToFlash, dist - 0.35);
           if (hit && hit.dist < dist - 0.45) blocked = true;
         }
         if (!blocked) {
-          const fwd = G.player.forward ? G.player.forward.clone().normalize() : new THREE.Vector3(0, 0, -1).applyQuaternion(G.camera.quaternion);
-          const facing = fwd.dot(dir);
+          if (G.player.forward) _grFwd.copy(G.player.forward).normalize();
+          else _grFwd.set(0, 0, -1).applyQuaternion(G.camera.quaternion).normalize();
+          const facing = _grFwd.dot(_grToFlash);
           const distFactor = Math.max(0.28, 1 - dist / 26);
-          if (facing > 0.30) {
-            blindStrength = Math.min(1, distFactor * 1.15);
-          } else if (facing > -0.2) {
-            blindStrength = distFactor * 0.58;
-          } else {
-            blindStrength = distFactor * 0.30;
-          }
+          if (facing > 0.30) blindStrength = Math.min(1, distFactor * 1.15);
+          else if (facing > -0.2) blindStrength = distFactor * 0.58;
+          else blindStrength = distFactor * 0.30;
         }
       }
       playFlashbangSound(blindStrength);
@@ -3974,9 +4008,8 @@ float wpnNoise(vec3 x) {
   }
 
   function updateGrenades(dt) {
-    // Update thrown grenade physics & bounces (start ray slightly behind pos so bvhRay.near=0.08 never misses!)
+    // Update thrown grenade physics & bounces (forward-only raycast with near=0.01 prevents ceiling trapping!)
     const stepDir = _scDir;
-    const rayStart = _scOrigin;
     for (let i = activeGrenades.length - 1; i >= 0; i--) {
       const gr = activeGrenades[i];
       gr.fuse -= dt;
@@ -3985,18 +4018,19 @@ float wpnNoise(vec3 x) {
       const stepDist = gr.vel.length() * dt;
       if (stepDist > 0.0005 && G.physics && typeof G.physics.raycast === 'function') {
         stepDir.copy(gr.vel).normalize();
-        rayStart.copy(gr.pos).addScaledVector(stepDir, -0.12);
-        const hit = G.physics.raycast(rayStart, stepDir, stepDist + 0.22);
-        if (hit && hit.dist <= stepDist + 0.20 && hit.normal) {
-          gr.pos.copy(hit.point).addScaledVector(hit.normal, 0.07);
+        const hit = G.physics.raycast(gr.pos, stepDir, stepDist + 0.08);
+        if (hit && hit.dist <= stepDist + 0.08 && hit.normal) {
           const vn = gr.vel.dot(hit.normal);
-          if (vn < 0) {
+          if (vn < -0.05) {
+            gr.pos.copy(hit.point).addScaledVector(hit.normal, 0.06);
             gr.vel.addScaledVector(hit.normal, -1.46 * vn);
-            gr.vel.multiplyScalar(0.72);
+            gr.vel.multiplyScalar(0.74);
             if (gr.vel.length() > 1.2 && gr.bounces < 4) {
               gr.bounces++;
               playGrenadeBounceSound();
             }
+          } else {
+            gr.pos.addScaledVector(gr.vel, dt);
           }
         } else {
           gr.pos.addScaledVector(gr.vel, dt);
@@ -4016,7 +4050,7 @@ float wpnNoise(vec3 x) {
       }
     }
 
-    // Update blast VFX spheres
+    // Update blast VFX spheres (never dispose shared geometries!)
     for (let i = activeBlastFx.length - 1; i >= 0; i--) {
       const fx = activeBlastFx[i];
       fx.t += dt;
@@ -4026,22 +4060,25 @@ float wpnNoise(vec3 x) {
       fx.mesh.material.opacity = (1 - p) * 0.85;
       if (fx.t >= fx.dur) {
         G.scene.remove(fx.mesh);
-        fx.mesh.geometry.dispose();
-        fx.mesh.material.dispose();
+        if (!fx.sharedGeo && fx.mesh.geometry) fx.mesh.geometry.dispose();
+        if (fx.mesh.material) fx.mesh.material.dispose();
         activeBlastFx.splice(i, 1);
       }
     }
 
-    // Update Flashbang whiteout blind overlay
+    // Update Flashbang whiteout blind overlay (skip redundant DOM writes!)
     if (flashBlindEl) {
+      let nextOp = '0';
       if (flashBlindHold > 0) {
         flashBlindHold = Math.max(0, flashBlindHold - dt);
-        flashBlindEl.style.opacity = '0.98';
+        nextOp = '0.98';
       } else if (flashBlindT > 0) {
         flashBlindT = Math.max(0, flashBlindT - dt);
-        flashBlindEl.style.opacity = String(Math.min(0.98, flashBlindT / 1.8));
-      } else if (flashBlindEl.style.opacity !== '0') {
-        flashBlindEl.style.opacity = '0';
+        nextOp = Math.min(0.98, flashBlindT / 1.8).toFixed(3);
+      }
+      if (nextOp !== lastFlashOpacity) {
+        lastFlashOpacity = nextOp;
+        flashBlindEl.style.opacity = nextOp;
       }
     }
   }
