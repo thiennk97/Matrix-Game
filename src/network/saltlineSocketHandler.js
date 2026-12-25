@@ -1,6 +1,5 @@
 // Saltline 3D Tactical FPS — 4-Player Online PvP Server Handler (Socket.IO)
-const MAX_PLAYERS = 4;
-const ROUND_DURATION_SEC = 120; // 2 minutes per round
+const MAX_PLAYERS = 8;
 const ROUND_WIN_LIMIT = 5; // First to 5 rounds wins the match
 const ROUND_INTERMISSION_MS = 4000;
 const SPAWN_PROTECT_MS = 2000;
@@ -16,6 +15,9 @@ const SHOP_ITEMS = {
   usp: { slot: 'secondary', price: 0, name: 'USP Tactical' },
   g34: { slot: 'secondary', price: 500, name: 'Glock 34 Gen 6' },
   deagle: { slot: 'secondary', price: 650, name: 'Desert Eagle' },
+  p250: { slot: 'secondary', price: 300, name: 'P250 Compact' },
+  fiveseven: { slot: 'secondary', price: 500, name: 'FN Five-seveN' },
+  revolver: { slot: 'secondary', price: 700, name: 'R8 Revolver .44' },
   m3: { slot: 'primary', price: 1500, name: 'M3 Shotgun' },
   mp5: { slot: 'primary', price: 1200, name: 'MP5 Navy' },
   p90: { slot: 'primary', price: 1800, name: 'FN P90' },
@@ -199,7 +201,6 @@ function startNextRound(io, room) {
   }
   room.round = (room.round || 1) + 1;
   room.roundState = 'ACTIVE';
-  room.timeLeft = ROUND_DURATION_SEC;
   room.sideSpawnCursor = { blue: 0, red: 0 };
 
   for (const p of room.players.values()) {
@@ -216,7 +217,6 @@ function startNextRound(io, room) {
   const serialized = serializeRoom(room);
   io.to(`sl:${room.roomCode}`).emit('sl:round_start', {
     round: room.round,
-    timeLeft: room.timeLeft,
     scores: { ...room.scores },
     room: serialized
   });
@@ -319,7 +319,7 @@ function startMatch(io, room) {
   room.status = 'PLAYING';
   room.round = 1;
   room.roundState = 'ACTIVE';
-  room.timeLeft = ROUND_DURATION_SEC;
+  room.timeLeft = 0;
   room.scores = { blue: 0, red: 0 };
   room.winner = '';
 
@@ -353,33 +353,8 @@ function startMatch(io, room) {
     p.spawnProtectUntil = Date.now() + SPAWN_PROTECT_MS;
   }
 
+  // No round countdown timer — rounds end purely by eliminating one entire side!
   io.to(`sl:${room.roomCode}`).emit('sl:match_start', serializeRoom(room));
-
-  room.timer = setInterval(() => {
-    if (room.status !== 'PLAYING') {
-      stopMatchTimer(room);
-      return;
-    }
-    if (room.roundState !== 'ACTIVE') return;
-    room.timeLeft = Math.max(0, room.timeLeft - 1);
-    io.to(`sl:${room.roomCode}`).emit('sl:tick', {
-      timeLeft: room.timeLeft,
-      round: room.round,
-      scores: room.scores
-    });
-    if (room.timeLeft <= 0) {
-      if (room.mode === 'tdm') {
-        const { aliveBlue, aliveRed } = getSideAliveCounts(room);
-        if (aliveRed > aliveBlue) {
-          endRound(io, room, 'red', 'HẾT GIỜ — ĐỘI ĐỎ (T) THẮNG ROUND!');
-        } else {
-          endRound(io, room, 'blue', 'HẾT GIỜ — ĐỘI XANH (CT) THẮNG ROUND!');
-        }
-      } else {
-        endRound(io, room, 'draw', 'HẾT GIỜ — HÒA ROUND!');
-      }
-    }
-  }, 1000);
 }
 
 function removeFromRoom(io, socket) {
@@ -434,7 +409,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
       mode,
       mapId,
       status: 'LOBBY',
-      timeLeft: ROUND_DURATION_SEC,
+      timeLeft: 0,
       round: 1,
       roundState: 'ACTIVE',
       scores: { blue: 0, red: 0 },
@@ -483,7 +458,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
       return reply(ack, { ok: false, error: 'Không tìm thấy phòng ' + code });
     }
     if (room.players.size >= MAX_PLAYERS) {
-      return reply(ack, { ok: false, error: 'Phòng đã đủ 4/4 người chơi.' });
+      return reply(ack, { ok: false, error: `Phòng đã đủ ${MAX_PLAYERS}/${MAX_PLAYERS} người chơi.` });
     }
     if (room.status === 'FINISHED') {
       return reply(ack, { ok: false, error: 'Trận đấu đã kết thúc.' });
@@ -551,7 +526,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
     for (const other of room.players.values()) {
       if (other.team === team) count++;
     }
-    if (count >= 2) return;
+    if (count >= Math.ceil(MAX_PLAYERS / 2)) return;
     p.team = team;
     p.spawnSide = team;
     p.skinId = '';

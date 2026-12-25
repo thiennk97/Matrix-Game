@@ -90,6 +90,30 @@
       recoilPitch: 0.0260, recoilYaw: 0.0055, climbShots: 2, bloomAdd: 0.0140, maxBloom: 0.048,
       adsFov: 54, muzzleZ: -0.32, soundClass: 'deagle', opticType: 'tritium_3dot', opticColor: '#ff2820', scope: false
     },
+    p250: {
+      id: 'p250', name: 'P250 Compact', slot: 'secondary', price: 300,
+      dmg: 34, pellets: 1, magSize: 13, reserveMax: 65, reloadSec: 1.55,
+      fireDelayMs: 150, auto: false,
+      baseSpread: 0.009, adsSpread: 0.0016, moveInacc: 0.011, jumpInacc: 0.052,
+      recoilPitch: 0.0105, recoilYaw: 0.0032, climbShots: 4, bloomAdd: 0.0055, maxBloom: 0.030,
+      adsFov: 58, muzzleZ: -0.31, soundClass: 'pistol', opticType: 'tritium_3dot', opticColor: '#22ff66', scope: false
+    },
+    fiveseven: {
+      id: 'fiveseven', name: 'FN Five-seveN', slot: 'secondary', price: 500,
+      dmg: 31, pellets: 1, magSize: 20, reserveMax: 100, reloadSec: 1.65,
+      fireDelayMs: 140, auto: false,
+      baseSpread: 0.0085, adsSpread: 0.0014, moveInacc: 0.010, jumpInacc: 0.048,
+      recoilPitch: 0.0082, recoilYaw: 0.0026, climbShots: 6, bloomAdd: 0.0046, maxBloom: 0.028,
+      adsFov: 58, muzzleZ: -0.33, soundClass: 'pistol', opticType: 'reflex_dot', opticColor: '#22d3ee', scope: false
+    },
+    revolver: {
+      id: 'revolver', name: 'R8 Revolver .44', slot: 'secondary', price: 700,
+      dmg: 74, pellets: 1, magSize: 6, reserveMax: 24, reloadSec: 2.15,
+      fireDelayMs: 480, auto: false,
+      baseSpread: 0.0075, adsSpread: 0.0008, moveInacc: 0.016, jumpInacc: 0.068,
+      recoilPitch: 0.0320, recoilYaw: 0.0065, climbShots: 1, bloomAdd: 0.0150, maxBloom: 0.044,
+      adsFov: 52, muzzleZ: -0.34, soundClass: 'deagle', opticType: 'tritium_3dot', opticColor: '#ff2820', scope: false
+    },
     m3: {
       id: 'm3', name: 'M3 Super 90', slot: 'primary', price: 1500,
       dmg: 19, pellets: 7, magSize: 8, reserveMax: 32, reloadSec: 2.35,
@@ -181,19 +205,19 @@
     },
     aug: {
       id: 'aug', name: 'Steyr AUG A3', slot: 'primary', price: 3300,
-      dmg: 32, pellets: 1, magSize: 30, reserveMax: 90, reloadSec: 2.25,
-      fireDelayMs: 88, auto: true, hideModelInAds: true,
-      baseSpread: 0.011, adsSpread: 0.0011, moveInacc: 0.018, jumpInacc: 0.062,
-      recoilPitch: 0.0086, recoilYaw: 0.0034, climbShots: 8, bloomAdd: 0.0042, maxBloom: 0.032,
+      dmg: 38, pellets: 1, magSize: 30, reserveMax: 90, reloadSec: 2.25,
+      fireDelayMs: 175, auto: false, hideModelInAds: true,
+      baseSpread: 0.011, adsSpread: 0.0010, moveInacc: 0.018, jumpInacc: 0.062,
+      recoilPitch: 0.011, recoilYaw: 0.0034, climbShots: 6, bloomAdd: 0.0042, maxBloom: 0.032,
       sprayCurve: [0, 0.0008, -0.0025, -0.0042, -0.0030, 0.0032, 0.0048, -0.0035],
       adsFov: 36, muzzleZ: -0.54, soundClass: 'rifle', opticType: 'acog', opticColor: '#4ade80', scope: false
     },
     sg553: {
       id: 'sg553', name: 'SG 553 Scoped', slot: 'primary', price: 3000,
-      dmg: 36, pellets: 1, magSize: 30, reserveMax: 90, reloadSec: 2.25,
-      fireDelayMs: 92, auto: true, hideModelInAds: true,
-      baseSpread: 0.011, adsSpread: 0.0010, moveInacc: 0.020, jumpInacc: 0.068,
-      recoilPitch: 0.0108, recoilYaw: 0.0046, climbShots: 8, bloomAdd: 0.0048, maxBloom: 0.038,
+      dmg: 44, pellets: 1, magSize: 30, reserveMax: 90, reloadSec: 2.25,
+      fireDelayMs: 195, auto: false, hideModelInAds: true,
+      baseSpread: 0.011, adsSpread: 0.0009, moveInacc: 0.020, jumpInacc: 0.068,
+      recoilPitch: 0.013, recoilYaw: 0.0046, climbShots: 6, bloomAdd: 0.0048, maxBloom: 0.038,
       sprayCurve: [0, -0.0015, -0.0040, -0.0065, -0.0050, 0.0045, 0.0072, -0.0055],
       adsFov: 34, muzzleZ: -0.56, soundClass: 'ak', opticType: 'acog', opticColor: '#ef4444', scope: false
     },
@@ -276,6 +300,9 @@
     awp:          { url: '/saltline/models/weapons/awp.glb?v=11',          targetLen: 1.00, offsetZ: -0.12, adsY:  0,      adsZ: -0.14 },
     m3:           { url: '/saltline/models/weapons/m3.glb?v=11',           targetLen: 0.90, offsetZ: -0.10, adsY: -0.015, adsZ: -0.12 },
     deagle:       { url: '/saltline/models/weapons/deagle.glb?v=11',       targetLen: 0.28, offsetZ: -0.18, adsY: -0.014, adsZ:  0    },
+    p250:         { url: '/saltline/models/weapons/p250.glb?v=1',          targetLen: 0.25, offsetZ: -0.18, adsY: -0.012, adsZ:  0    },
+    fiveseven:    { url: '/saltline/models/weapons/fiveseven.glb?v=1',     targetLen: 0.27, offsetZ: -0.18, adsY: -0.012, adsZ:  0    },
+    revolver:     { url: '/saltline/models/weapons/revolver.glb?v=1',      targetLen: 0.31, offsetZ: -0.18, adsY: -0.014, adsZ:  0    },
     p90:          { url: '/saltline/models/weapons/p90.glb?v=11',          targetLen: 0.50, offsetZ: -0.06, adsY:  0,      adsZ: -0.06 },
     mp5:          { url: '/saltline/models/weapons/mp5.glb?v=11',          targetLen: 0.64, offsetZ: -0.09, adsY:  0,      adsZ: -0.08 },
     usp:          { url: '/saltline/models/weapons/usp.glb?v=11',          targetLen: 0.34, offsetZ: -0.18, adsY: -0.010, adsZ:  0    },
@@ -298,11 +325,14 @@
   const BUY_CATEGORIES = [
     {
       key: '1',
-      label: '1. PISTOLS',
+      label: '1. PISTOLS (6 KHẨU BLENDER)',
       items: [
-        { key: '1', id: 'usp', price: 0, label: 'USP-S Tactical (Giảm thanh)' },
-        { key: '2', id: 'g34', price: 500, label: 'Glock 34 Match (RMR)' },
-        { key: '4', id: 'deagle', price: 650, label: 'Desert Eagle .50 (Chrome)' }
+        { key: '1', id: 'usp', price: 0, label: 'USP-S Tactical (Giảm thanh • 24 DMG)' },
+        { key: '2', id: 'g34', price: 500, label: 'Glock 34 Match (17v • 29 DMG)' },
+        { key: '3', id: 'p250', price: 300, label: 'P250 Compact (13v • 34 DMG • Rẻ)' },
+        { key: '4', id: 'deagle', price: 650, label: 'Desert Eagle .50 (7v • 56 DMG)' },
+        { key: '5', id: 'fiveseven', price: 500, label: 'FN Five-seveN (20v • 31 DMG • Bắn nhanh)' },
+        { key: '6', id: 'revolver', price: 700, label: 'R8 Revolver .44 (6v • 74 DMG • 1-tap đầu!)' }
       ]
     },
     { key: '2', label: '2. SHOTGUNS', items: [{ key: '1', id: 'm3', price: 1500, label: 'M3 Super 90 (7 viên/phát)' }] },
@@ -502,7 +532,7 @@
   let fpMuzzleFlash = null;
   let fpMuzzleTimer = 0;
   let gltfLoaderPromise = null;
-  const ONE_HAND_WEAPONS = new Set(['usp', 'g34', 'deagle', 'mac10', 'knife', 'axe', 'katana', 'chicken', 'he_hand', 'flash_hand']);
+  const ONE_HAND_WEAPONS = new Set(['usp', 'g34', 'deagle', 'p250', 'fiveseven', 'revolver', 'mac10', 'knife', 'axe', 'katana', 'chicken', 'he_hand', 'flash_hand']);
   let pac9RightHandBasePos = null;
   let pac9RightHandBaseQuat = null;
   let _handSwingQuat = null;
@@ -1666,6 +1696,11 @@ float wpnNoise(vec3 x) {
       return;
     }
 
+    // Ensure native PAC-9 auto-shooter is always blocked while using any custom weapon
+    if (G.weapon && G.weapon.debug) {
+      G.weapon.debug.noFire = true;
+    }
+
     // Equip draw timer
     if (customEquipT > 0) customEquipT = Math.max(0, customEquipT - dt);
     if (customBoltT > 0) customBoltT = Math.max(0, customBoltT - dt);
@@ -2028,13 +2063,22 @@ float wpnNoise(vec3 x) {
       .slmp-kf-item { background: rgba(9,14,23,0.82); border-right: 3px solid #fb923c; padding: 5px 10px; border-radius: 5px; font-size: 12px; color: #f8fafc; }
       .slmp-hs { color: #facc15; font-weight: 800; margin-left: 4px; }
 
+      .slmp-radar {
+        position: absolute; left: 16px; top: 54px; width: 132px; height: 132px;
+        border-radius: 50%; border: 2px solid rgba(56,189,248,0.55);
+        background: rgba(6, 11, 20, 0.78); box-shadow: 0 8px 26px rgba(0,0,0,0.55);
+        overflow: hidden;
+      }
       .slmp-econ {
-        position: absolute; left: 20px; bottom: 20px;
+        position: absolute; left: 20px; bottom: 82px;
         display: flex; align-items: center; gap: 14px;
         background: rgba(9, 14, 23, 0.82); border: 1px solid rgba(251,146,60,0.35);
         padding: 8px 14px; border-radius: 8px;
         font: 800 15px/1 ui-monospace, monospace;
       }
+      .slmp-hp { color: #f87171; }
+      .slmp-hp.ok { color: #4ade80; }
+      .slmp-hp.warn { color: #facc15; }
       .slmp-money { color: #4ade80; }
       .slmp-armor { color: #38bdf8; }
       .slmp-buy-hint { font-size: 11px; color: #fb923c; border-left: 1px solid rgba(148,163,184,0.25); padding-left: 10px; }
@@ -2656,6 +2700,11 @@ float wpnNoise(vec3 x) {
 
     if (!animHookInstalled) {
       animHookInstalled = true;
+      // Disable automatic health regeneration completely (CS rules: fixed 100 HP, damage stays until 0 = dead)
+      if (G.player && G.player.tuning) {
+        G.player.tuning.regenRate = 0;
+        G.player.tuning.regenDelay = 999999;
+      }
       // Calibrate native PAC-9 (41) recoil to realistic 5.56 carbine level (between M4A1-S and AK-47)
       if (G.player && typeof G.player.addRecoil === 'function' && !G.player.__slmpRecoilHooked) {
         G.player.__slmpRecoilHooked = true;
@@ -2713,7 +2762,10 @@ float wpnNoise(vec3 x) {
       const origFrame = G.render.frame.bind(G.render);
       G.render.frame = (dt) => {
         const safeDt = dt || 0.016;
-        if (mpActive) updateRemoteOperators(safeDt);
+        if (mpActive) {
+          updateRemoteOperators(safeDt);
+          updateRadar(safeDt);
+        }
         updateDeathPuffs(safeDt);
         if (killBannerTimer > 0) {
           killBannerTimer = Math.max(0, killBannerTimer - safeDt);
@@ -2747,10 +2799,39 @@ float wpnNoise(vec3 x) {
     if (deathFxEl) deathFxEl.classList.remove('slmp-hidden');
   }
 
+  let spectateTargetId = null;
+  let radarCanvas = null;
+  let radarCtx = null;
+  let radarAccum = 0;
+
+  function pickSpectateTarget(cycleNext = false) {
+    if (!currentRoom || !Array.isArray(currentRoom.players)) return null;
+    const me = getMyPlayer();
+    const candidates = [];
+    for (const p of currentRoom.players) {
+      if (p.id === myPlayerId || !p.alive) continue;
+      if (!remotePlayers.has(p.id)) continue;
+      if (currentRoom.mode === 'tdm' && me && p.team !== me.team) continue;
+      candidates.push(p.id);
+    }
+    if (candidates.length === 0) {
+      // Fallback: spectate any alive player if all teammates are dead
+      for (const p of currentRoom.players) {
+        if (p.id !== myPlayerId && p.alive && remotePlayers.has(p.id)) candidates.push(p.id);
+      }
+    }
+    if (candidates.length === 0) { spectateTargetId = null; return null; }
+    if (!cycleNext && spectateTargetId && candidates.includes(spectateTargetId)) return spectateTargetId;
+    const curIdx = candidates.indexOf(spectateTargetId);
+    spectateTargetId = candidates[(curIdx + 1) % candidates.length];
+    return spectateTargetId;
+  }
+
   function clearLocalDeathCam() {
     localDeathState.active = false;
     localDeathState.t = 0;
     localDeathState.killerPos = null;
+    spectateTargetId = null;
     if (localDeathTimer) {
       clearInterval(localDeathTimer);
       localDeathTimer = null;
@@ -2764,6 +2845,33 @@ float wpnNoise(vec3 x) {
   function updateLocalDeathCam(dt) {
     if (!G || !G.camera) return;
     localDeathState.t += dt;
+    // After 1.5s death collapse, switch smoothly to Teammate Spectate Camera!
+    if (mpActive && localDeathState.t >= 1.5) {
+      const tid = pickSpectateTarget(false);
+      const entry = tid ? remotePlayers.get(tid) : null;
+      if (entry && entry.alive) {
+        const yaw = entry.group.rotation.y || 0;
+        const backX = Math.sin(yaw) * 2.8;
+        const backZ = Math.cos(yaw) * 2.8;
+        const tx = entry.group.position.x + backX;
+        const ty = entry.group.position.y + 2.15;
+        const tz = entry.group.position.z + backZ;
+        G.camera.position.lerp(_scOrigin.set(tx, ty, tz), Math.min(1, dt * 8));
+        G.camera.rotation.z = 0;
+        G.camera.lookAt(entry.group.position.x, entry.group.position.y + 1.45, entry.group.position.z);
+        if (respawnEl && !respawnEl.classList.contains('slmp-hidden') && currentRoom && currentRoom.roundState === 'ACTIVE') {
+          const sig = `spec|${entry.id}|${entry.hp}`;
+          if (respawnEl.dataset.specSig !== sig) {
+            respawnEl.dataset.specSig = sig;
+            respawnEl.innerHTML = `
+              <h3 style="color:#38bdf8">🎥 ĐANG THEO DÕI: ${entry.name} (❤️ ${entry.hp ?? 100} HP)</h3>
+              <div class="slmp-muted">Chờ hết Round ${currentRoom.round || 1} để hồi sinh • Nhấn <b>[Space]</b> đổi góc nhìn</div>
+            `;
+          }
+        }
+        return;
+      }
+    }
     const prog = Math.min(1, localDeathState.t / 0.55);
     const ease = 1 - Math.pow(1 - prog, 3);
     G.camera.position.y = localDeathState.startY - ease * 0.85;
@@ -2780,6 +2888,7 @@ float wpnNoise(vec3 x) {
     }
   }
 
+  let lastSentState = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, at: 0 };
   function activatePvpHooks() {
     if (!originalEnemySpawn) originalEnemySpawn = G.enemies.spawn;
     if (!originalEnemyRaycast) originalEnemyRaycast = G.enemies.raycast;
@@ -2791,10 +2900,18 @@ float wpnNoise(vec3 x) {
 
     if (!stateSendTimer) {
       stateSendTimer = setInterval(() => {
-        if (!mpActive || !socket || !currentRoom || currentRoom.status !== 'PLAYING' || !G.player) return;
+        if (!mpActive || !socket || !currentRoom || currentRoom.status !== 'PLAYING' || !G.player || !G.player.alive) return;
+        const px = G.player.pos.x, py = G.player.pos.y, pz = G.player.pos.z;
+        const pyaw = G.player.yaw, ppitch = G.player.pitch;
+        const now = performance.now();
+        const moved = Math.abs(px - lastSentState.x) + Math.abs(py - lastSentState.y) + Math.abs(pz - lastSentState.z) > 0.015
+          || Math.abs(pyaw - lastSentState.yaw) + Math.abs(ppitch - lastSentState.pitch) > 0.012;
+        // Network optimization: 22Hz while moving/aiming, 4Hz heartbeat while standing still
+        if (!moved && now - lastSentState.at < 250) return;
+        lastSentState = { x: px, y: py, z: pz, yaw: pyaw, pitch: ppitch, at: now };
         socket.emit('sl:state', {
-          x: G.player.pos.x, y: G.player.pos.y, z: G.player.pos.z,
-          yaw: G.player.yaw, pitch: G.player.pitch,
+          x: px, y: py, z: pz,
+          yaw: pyaw, pitch: ppitch,
           crouch: G.player.crouching, ads: G.player.ads > 0.3 || awpZoomStage > 0, speed: G.player.speed
         });
       }, 45);
@@ -2920,6 +3037,109 @@ float wpnNoise(vec3 x) {
     }
   }
 
+  function playRemoteFootstep3d(worldPos) {
+    const ctx = ensureAudio();
+    if (!ctx || !sharedNoiseBuf || !G || !G.camera) return;
+    const camPos = G.camera.position;
+    const dx = worldPos.x - camPos.x;
+    const dy = worldPos.y - camPos.y;
+    const dz = worldPos.z - camPos.z;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist > 20 || dist < 0.2) return;
+    const att = Math.pow(1 - dist / 20, 1.5);
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = sharedNoiseBuf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(280 + Math.random() * 90, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.24 * att, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+    if (ctx.createStereoPanner) {
+      const yaw = (G.player && G.player.yaw) || 0;
+      const rightX = Math.cos(yaw);
+      const rightZ = -Math.sin(yaw);
+      const pan = Math.max(-0.95, Math.min(0.95, (dx * rightX + dz * rightZ) / Math.max(1, dist)));
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(pan, now);
+      src.connect(lp).connect(g).connect(panner).connect(ctx.destination);
+    } else {
+      src.connect(lp).connect(g).connect(ctx.destination);
+    }
+    src.start(now);
+    src.stop(now + 0.095);
+  }
+
+  function updateRadar(dt) {
+    if (!radarCtx || !mpActive || !currentRoom || !G || !G.player) return;
+    radarAccum += dt;
+    if (radarAccum < 0.065) return; // ~15 Hz for zero CPU overhead
+    radarAccum = 0;
+
+    const ctx = radarCtx;
+    const W = 132, R = 66, range = 34; // 34m radar radius
+    ctx.clearRect(0, 0, W, W);
+
+    // Subtle tactical radar rings & crosshair
+    ctx.strokeStyle = 'rgba(56,189,248,0.18)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(R, R, R * 0.45, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(R, R, R * 0.85, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(R, 4); ctx.lineTo(R, W - 4); ctx.moveTo(4, R); ctx.lineTo(W - 4, R); ctx.stroke();
+
+    // Forward FOV cone
+    ctx.fillStyle = 'rgba(56,189,248,0.10)';
+    ctx.beginPath(); ctx.moveTo(R, R); ctx.arc(R, R, R - 2, -Math.PI * 0.72, -Math.PI * 0.28); ctx.closePath(); ctx.fill();
+
+    const myPos = G.player.pos;
+    const yaw = G.player.yaw || 0;
+    const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+    const me = getMyPlayer();
+    const now = performance.now();
+
+    const project = (wx, wz) => {
+      const dx = wx - myPos.x;
+      const dz = wz - myPos.z;
+      // Rotate into player-facing coordinates (+up = -Z forward)
+      const rx = dx * cosY - dz * sinY;
+      const ry = dx * sinY + dz * cosY;
+      let px = (rx / range) * (R - 8);
+      let py = (ry / range) * (R - 8);
+      const d = Math.hypot(px, py);
+      if (d > R - 7) { px = (px / d) * (R - 7); py = (py / d) * (R - 7); }
+      return [R + px, R + py];
+    };
+
+    // Plot remote players (teammates always visible; enemies ping red for 2.5s when firing!)
+    for (const e of remotePlayers.values()) {
+      if (!e.alive) continue;
+      const isMate = currentRoom.mode === 'tdm' && me && e.team === me.team;
+      const recentShot = e.lastShotAt && (now - e.lastShotAt) < 2500;
+      if (!isMate && !recentShot) continue;
+      const [x, y] = project(e.group.position.x, e.group.position.z);
+      ctx.fillStyle = isMate ? '#38bdf8' : '#ef4444';
+      ctx.beginPath();
+      ctx.arc(x, y, isMate ? 4.2 : 4.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Plot active thrown grenades (yellow)
+    for (const gr of activeGrenades) {
+      const [x, y] = project(gr.pos.x, gr.pos.z);
+      ctx.fillStyle = gr.type === 'flash' ? '#e2e8f0' : '#facc15';
+      ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Self arrow at center
+    ctx.fillStyle = '#4ade80';
+    ctx.beginPath();
+    ctx.moveTo(R, R - 6); ctx.lineTo(R - 4.5, R + 5); ctx.lineTo(R, R + 2.5); ctx.lineTo(R + 4.5, R + 5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   function updateRemoteOperators(dt) {
     const k = Math.min(1, dt * 14);
     const tNow = performance.now() * 0.001;
@@ -2953,6 +3173,14 @@ float wpnNoise(vec3 x) {
         const spd = e.speed || 0;
         if (spd > 0.35) {
           e.walkPhase += dt * Math.min(13, 4.5 + spd * 1.45);
+        }
+        // 3D positional footsteps when opponent/teammate runs uncrouched
+        if (!e.crouch && spd > 1.6) {
+          e.stepAccum = (e.stepAccum || 0) + dt * spd;
+          if (e.stepAccum >= 2.2) {
+            e.stepAccum = 0;
+            playRemoteFootstep3d(e.group.position);
+          }
         }
         const strideAmp = spd > 0.35 ? Math.min(0.62, spd * 0.11) : 0;
         const swing = Math.sin(e.walkPhase) * strideAmp;
@@ -3071,6 +3299,8 @@ float wpnNoise(vec3 x) {
 
     socket.on('sl:p_shoot', (sh) => {
       if (!mpActive || !G.fx) return;
+      const shooterEntry = remotePlayers.get(sh.id);
+      if (shooterEntry) shooterEntry.lastShotAt = performance.now();
       const from = _scOrigin.set(sh.ox, sh.oy, sh.oz);
       const to = _scTarget.set(sh.tx, sh.ty, sh.tz);
       _scDir.copy(to).sub(from).normalize();
@@ -3087,10 +3317,16 @@ float wpnNoise(vec3 x) {
       if (ev.targetId === myPlayerId) {
         const fromVec = ev.fromX !== undefined ? new THREE.Vector3(ev.fromX, ev.fromY || 1.5, ev.fromZ) : null;
         G.player.damage(ev.dmg, fromVec);
+        // Keep local HP strictly synced to authoritative server HP (no drift, no regen, 0 = dead)
+        if (ev.hp !== undefined && G.player) {
+          G.player.health = Math.max(0, Math.min(100, ev.hp));
+          if (ev.hp <= 0) G.player.alive = false;
+        }
         const me = getMyPlayer();
-        if (me && ev.armor !== undefined) {
-          me.armor = ev.armor;
-          updateEconAndArsenal();
+        if (me) {
+          if (ev.hp !== undefined) me.hp = ev.hp;
+          if (ev.armor !== undefined) me.armor = ev.armor;
+          updateEconAndArsenal(true);
         }
       } else {
         const entry = remotePlayers.get(ev.targetId);
@@ -3423,6 +3659,11 @@ float wpnNoise(vec3 x) {
       cycleQualityMode();
       return;
     }
+    if (e.code === 'Space' && mpActive && localDeathState.active) {
+      e.preventDefault();
+      pickSpectateTarget(true);
+      return;
+    }
     if (e.code === 'KeyB' && G && G.player && G.player.alive && (!mpActive || (currentRoom && currentRoom.status === 'PLAYING'))) {
       e.preventDefault();
       if (buyMenuOpen) closeBuyMenu();
@@ -3543,6 +3784,7 @@ float wpnNoise(vec3 x) {
     hudEl.className = 'slmp-hud slmp-hidden';
     hudEl.innerHTML = `
       <div class="slmp-topbar" id="slmp-topbar"></div>
+      <canvas class="slmp-radar" id="slmp-radar" width="132" height="132"></canvas>
       <div class="slmp-kf" id="slmp-kf"></div>
       <div class="slmp-econ" id="slmp-econ"></div>
       <div class="slmp-arsenal" id="slmp-arsenal"></div>
@@ -3552,6 +3794,8 @@ float wpnNoise(vec3 x) {
     document.body.appendChild(hudEl);
 
     topbarEl = hudEl.querySelector('#slmp-topbar');
+    radarCanvas = hudEl.querySelector('#slmp-radar');
+    radarCtx = radarCanvas ? radarCanvas.getContext('2d') : null;
     kfEl = hudEl.querySelector('#slmp-kf');
     econEl = hudEl.querySelector('#slmp-econ');
     arsenalEl = hudEl.querySelector('#slmp-arsenal');
@@ -3651,7 +3895,7 @@ float wpnNoise(vec3 x) {
     const aliveRed = currentRoom.players.filter((p) => (p.spawnSide || (p.team === 'red' ? 'red' : 'blue')) === 'red' && p.alive).length;
     const roundNum = currentRoom.round || 1;
     const winLim = currentRoom.roundWinLimit || 5;
-    const sig = `${currentRoom.roomCode}|${roundNum}|${currentRoom.timeLeft}|${currentRoom.scores.blue}|${currentRoom.scores.red}|${aliveBlue}|${aliveRed}|${currentRoom.players.length}`;
+    const sig = `${currentRoom.roomCode}|${roundNum}|${currentRoom.scores.blue}|${currentRoom.scores.red}|${aliveBlue}|${aliveRed}|${currentRoom.players.length}`;
     if (!force && sig === lastHudSig) return;
     lastHudSig = sig;
     const scoreHtml = currentRoom.mode === 'tdm'
@@ -3659,25 +3903,27 @@ float wpnNoise(vec3 x) {
       : `<span>FFA (${currentRoom.players.filter((p) => p.alive).length}/${currentRoom.players.length} sống) • Chạm ${winLim}R</span>`;
     topbarEl.innerHTML = `
       <span>PHÒNG ${currentRoom.roomCode}</span><span>•</span>
-      <span style="color:#facc15">ROUND ${roundNum}</span><span>•</span>
-      <span class="slmp-timer">${fmtTime(currentRoom.timeLeft)}</span><span>•</span>
+      <span style="color:#facc15">ROUND ${roundNum} (Chạm ${winLim})</span><span>•</span>
       ${scoreHtml}
-      <span style="color:#94a3b8;font-size:11px">[Giữ Q] Ngắm • [B] Súng • [R] Nạp • [TAB] Điểm</span>
+      <span style="color:#94a3b8;font-size:11px">[Giữ Q] Ngắm • [B] Súng • [4][5] Bom • [TAB] Điểm</span>
     `;
   }
 
   function updateEconAndArsenal(force = false) {
     const me = getMyPlayer();
     if (!me || !econEl || !arsenalEl) return;
+    const hpVal = Math.max(0, Math.min(100, Math.round(G && G.player ? G.player.health : (me.hp ?? 100))));
     const heN = me.heCount ?? 0;
     const flN = me.flashCount ?? 0;
     const curWId = getActiveWeaponId();
-    const sig = `${me.money}|${me.armor}|${me.primaryWeapon}|${me.secondaryWeapon}|${curWId}|${heN}|${flN}`;
+    const sig = `${hpVal}|${me.money}|${me.armor}|${me.primaryWeapon}|${me.secondaryWeapon}|${curWId}|${heN}|${flN}`;
     if (!force && sig === lastEconSig) return;
     lastEconSig = sig;
+    const hpCls = hpVal > 60 ? 'ok' : (hpVal > 30 ? 'warn' : '');
     econEl.innerHTML = `
-      <span class="slmp-money">$${me.money ?? 0}</span>
+      <span class="slmp-hp ${hpCls}">❤️ ${hpVal}</span>
       <span class="slmp-armor">🛡️ ${me.armor ?? 0}</span>
+      <span class="slmp-money">$${me.money ?? 0}</span>
       <span class="slmp-buy-hint">[4] 💣 HE (${heN}) • [5] ⚡ FLASH (${flN}) • [B] Mua • [Giữ Q] Ngắm</span>
     `;
     const pW = WEAPONS[me.primaryWeapon] || WEAPONS.pac9;
@@ -4287,14 +4533,14 @@ float wpnNoise(vec3 x) {
           <div class="slmp-head">
             <div>
               <div class="slmp-kicker">SALTLINE ONLINE • PHÒNG CHỜ PvP</div>
-              <h2 class="slmp-title">MÃ PHÒNG: <span style="color:#fb923c">${currentRoom.roomCode}</span> (${currentRoom.players.length}/4)</h2>
+              <h2 class="slmp-title">MÃ PHÒNG: <span style="color:#fb923c">${currentRoom.roomCode}</span> (${currentRoom.players.length}/${currentRoom.maxPlayers || 8})</h2>
             </div>
             <button class="slmp-btn danger" id="slmp-leave">Rời phòng</button>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px">
             <div class="slmp-seg" style="width:270px">
-              <button class="${currentRoom.mode === 'ffa' ? 'active' : ''}" id="slmp-m-ffa" ${isHost ? '' : 'disabled'}>Đấu Đơn 4P (FFA)</button>
-              <button class="${currentRoom.mode === 'tdm' ? 'active' : ''}" id="slmp-m-tdm" ${isHost ? '' : 'disabled'}>Đội 2v2 (TDM)</button>
+              <button class="${currentRoom.mode === 'ffa' ? 'active' : ''}" id="slmp-m-ffa" ${isHost ? '' : 'disabled'}>Đấu Đơn 8P (FFA)</button>
+              <button class="${currentRoom.mode === 'tdm' ? 'active' : ''}" id="slmp-m-tdm" ${isHost ? '' : 'disabled'}>Đội 4v4 (TDM)</button>
             </div>
             <div class="slmp-seg" style="width:260px">
               <button class="${(currentRoom.mapId || 'cs_italy') === 'cs_italy' ? 'active' : ''}" id="slmp-map-italy" ${isHost ? '' : 'disabled'}>🏛️ cs_italy</button>
