@@ -4586,7 +4586,7 @@ float wpnNoise(vec3 x) {
               <button class="${currentRoom.mapId === 'berth4' ? 'active' : ''}" id="slmp-map-berth" ${isHost ? '' : 'disabled'}>🚢 Berth 4</button>
             </div>
             <div class="slmp-seg" style="width:260px">
-              <button class="${(currentRoom.economyMode || 'cs') === 'cs' ? 'active' : ''}" id="slmp-ec-cs" ${isHost ? '' : 'disabled'}>💰 Kinh tế CS ($800)</button>
+              <button class="${(currentRoom.economyMode || 'cs') === 'cs' ? 'active' : ''}" id="slmp-ec-cs" ${isHost ? '' : 'disabled'}>💰 Kinh tế CS ($1500)</button>
               <button class="${currentRoom.economyMode === 'free' ? 'active' : ''}" id="slmp-ec-free" ${isHost ? '' : 'disabled'}>💎 Tự do ($99k)</button>
             </div>
             ${currentRoom.mode === 'tdm' ? `<div style="display:flex;gap:6px"><button class="slmp-btn cyan" id="slmp-sw-blue">Vào Đội Xanh</button><button class="slmp-btn danger" id="slmp-sw-red">Vào Đội Đỏ</button></div>` : ''}
