@@ -22,10 +22,30 @@ const SHOP_ITEMS = {
   pac9: { slot: 'primary', price: 0, name: 'PAC-9 Carbine' },
   ak47: { slot: 'primary', price: 2500, name: 'AK-47 (CS 1.6)' },
   m4a1: { slot: 'primary', price: 2700, name: 'M4A1 (CS 1.6)' },
+  famas: { slot: 'primary', price: 2050, name: 'FAMAS F1' },
+  aug: { slot: 'primary', price: 3300, name: 'Steyr AUG A3' },
+  sg553: { slot: 'primary', price: 3000, name: 'SG 553 Scoped' },
+  mac10: { slot: 'primary', price: 1050, name: 'MAC-10 SMG' },
   honey_badger: { slot: 'primary', price: 2400, name: 'Q Honey Badger' },
+  ssg08: { slot: 'primary', price: 1700, name: 'SSG 08 Scout' },
+  m249: { slot: 'primary', price: 5200, name: 'M249 SAW (51)' },
   awp: { slot: 'primary', price: 4200, name: 'LS7 / AWP Sniper' },
   kevlar: { slot: 'armor', price: 800, name: 'Kevlar + Helmet' }
 };
+
+const CT_SKINS = ['ct_gign', 'ct_sas', 'ct_seal'];
+const T_SKINS = ['t_phoenix', 't_leet', 't_arctic'];
+
+function pickSkin(room, side) {
+  const pool = side === 'red' ? T_SKINS : CT_SKINS;
+  const used = new Set();
+  for (const p of room.players.values()) {
+    if (p.skinId) used.add(p.skinId);
+  }
+  const avail = pool.filter((s) => !used.has(s));
+  const list = avail.length > 0 ? avail : pool;
+  return list[Math.floor(Math.random() * list.length)];
+}
 
 const VALID_MAPS = ['cs_italy', 'berth4'];
 
@@ -76,7 +96,9 @@ function serializeRoom(room) {
       secondaryWeapon: p.secondaryWeapon,
       activeWeapon: p.activeWeapon,
       alive: p.alive,
-      spawnIdx: p.spawnIdx
+      spawnIdx: p.spawnIdx,
+      spawnSide: p.spawnSide || (p.team === 'red' ? 'red' : 'blue'),
+      skinId: p.skinId || (p.team === 'red' ? T_SKINS[0] : CT_SKINS[0])
     });
   }
   return {
@@ -156,8 +178,16 @@ function startMatch(io, room) {
   room.scores = { blue: 0, red: 0 };
   room.winner = '';
 
+  room.sideSpawnCursor = { blue: 0, red: 0 };
+  for (const p of room.players.values()) {
+    p.skinId = '';
+  }
+
   let idx = 0;
   for (const p of room.players.values()) {
+    const side = room.mode === 'tdm'
+      ? (p.team === 'red' ? 'red' : 'blue')
+      : (idx++ % 2 === 0 ? 'blue' : 'red');
     p.kills = 0;
     p.deaths = 0;
     p.hp = 100;
@@ -167,7 +197,10 @@ function startMatch(io, room) {
     p.secondaryWeapon = 'usp';
     p.activeWeapon = 'pac9';
     p.alive = true;
-    p.spawnIdx = idx++;
+    p.spawnSide = side;
+    p.spawnIdx = (room.sideSpawnCursor[side]++) % 4;
+    p.skinId = pickSkin(room, side);
+    p.lastPos = null;
     p.spawnProtectUntil = Date.now() + SPAWN_PROTECT_MS;
   }
 
@@ -243,9 +276,11 @@ export function registerSaltlineSocketHandlers(io, socket) {
       winner: '',
       timer: null,
       nextSpawn: 0,
+      sideSpawnCursor: { blue: 0, red: 0 },
       players: new Map()
     };
 
+    const initSide = 'blue';
     room.players.set(playerId, {
       id: playerId,
       socketId: socket.id,
@@ -260,7 +295,10 @@ export function registerSaltlineSocketHandlers(io, socket) {
       secondaryWeapon: 'usp',
       activeWeapon: 'pac9',
       alive: true,
-      spawnIdx: 0,
+      spawnSide: initSide,
+      spawnIdx: (room.sideSpawnCursor[initSide]++) % 4,
+      skinId: pickSkin(room, initSide),
+      lastPos: null,
       spawnProtectUntil: 0
     });
 
@@ -287,13 +325,19 @@ export function registerSaltlineSocketHandlers(io, socket) {
     removeFromRoom(io, socket);
     const playerId = `sl_${socket.id.slice(0, 8)}`;
     const playerName = sanitizeName(payload.playerName);
-    const spawnIdx = (room.nextSpawn++) % 8;
+    const team = pickTeam(room);
+    if (!room.sideSpawnCursor) room.sideSpawnCursor = { blue: 0, red: 0 };
+    const spawnSide = room.mode === 'tdm'
+      ? (team === 'red' ? 'red' : 'blue')
+      : ((room.players.size % 2 === 0) ? 'blue' : 'red');
+    const spawnIdx = (room.sideSpawnCursor[spawnSide]++) % 4;
+    const skinId = pickSkin(room, spawnSide);
 
     room.players.set(playerId, {
       id: playerId,
       socketId: socket.id,
       name: playerName,
-      team: pickTeam(room),
+      team,
       kills: 0,
       deaths: 0,
       hp: 100,
@@ -303,7 +347,10 @@ export function registerSaltlineSocketHandlers(io, socket) {
       secondaryWeapon: 'usp',
       activeWeapon: 'pac9',
       alive: true,
+      spawnSide,
       spawnIdx,
+      skinId,
+      lastPos: null,
       spawnProtectUntil: Date.now() + SPAWN_PROTECT_MS
     });
 
@@ -338,6 +385,9 @@ export function registerSaltlineSocketHandlers(io, socket) {
     }
     if (count >= 2) return;
     p.team = team;
+    p.spawnSide = team;
+    p.skinId = '';
+    p.skinId = pickSkin(room, team);
     broadcastRoom(io, room);
   });
 
@@ -349,9 +399,13 @@ export function registerSaltlineSocketHandlers(io, socket) {
     const nextMode = mode === 'tdm' ? 'tdm' : 'ffa';
     if (room.mode === nextMode) return;
     room.mode = nextMode;
+    for (const p of room.players.values()) p.skinId = '';
     let i = 0;
     for (const p of room.players.values()) {
-      p.team = nextMode === 'tdm' ? (i++ % 2 === 0 ? 'blue' : 'red') : 'ffa';
+      const side = (i++ % 2 === 0) ? 'blue' : 'red';
+      p.team = nextMode === 'tdm' ? side : 'ffa';
+      p.spawnSide = side;
+      p.skinId = pickSkin(room, side);
     }
     broadcastRoom(io, room);
   });
@@ -387,6 +441,11 @@ export function registerSaltlineSocketHandlers(io, socket) {
   socket.on('sl:state', (st) => {
     const link = socketToRoom.get(socket.id);
     if (!link || !st) return;
+    const room = rooms.get(link.roomCode);
+    const p = room ? room.players.get(link.playerId) : null;
+    if (p) {
+      p.lastPos = { x: st.x, y: st.y, z: st.z };
+    }
     socket.to(`sl:${link.roomCode}`).emit('sl:p_state', {
       id: link.playerId,
       x: st.x,
@@ -404,6 +463,8 @@ export function registerSaltlineSocketHandlers(io, socket) {
   socket.on('sl:shoot', (sh) => {
     const link = socketToRoom.get(socket.id);
     if (!link || !sh) return;
+    const room = rooms.get(link.roomCode);
+    const shooter = room ? room.players.get(link.playerId) : null;
     socket.to(`sl:${link.roomCode}`).emit('sl:p_shoot', {
       id: link.playerId,
       ox: sh.ox,
@@ -411,7 +472,8 @@ export function registerSaltlineSocketHandlers(io, socket) {
       oz: sh.oz,
       tx: sh.tx,
       ty: sh.ty,
-      tz: sh.tz
+      tz: sh.tz,
+      weapon: sh.weapon || (shooter && shooter.activeWeapon) || 'pac9'
     });
   });
 
@@ -463,11 +525,18 @@ export function registerSaltlineSocketHandlers(io, socket) {
         room.scores[attacker.team] = (room.scores[attacker.team] || 0) + 1;
       }
 
+      const killerPos = attacker.lastPos
+        ? { x: attacker.lastPos.x, y: attacker.lastPos.y, z: attacker.lastPos.z }
+        : (payload.fromX !== undefined
+          ? { x: payload.fromX, y: payload.fromY || 1.5, z: payload.fromZ }
+          : null);
+
       io.to(`sl:${room.roomCode}`).emit('sl:p_killed', {
         victimId: target.id,
         victimName: target.name,
         killerId: attacker.id,
         killerName: attacker.name,
+        killerPos,
         weapon: attacker.activeWeapon,
         headshot: Boolean(payload.headshot),
         reward,
@@ -499,10 +568,13 @@ export function registerSaltlineSocketHandlers(io, socket) {
         p.armor = 0;
         p.money = Math.min(MAX_MONEY, p.money + RESPAWN_STIPEND);
         p.alive = true;
-        p.spawnIdx = (r.nextSpawn++) % 8;
+        if (!r.sideSpawnCursor) r.sideSpawnCursor = { blue: 0, red: 0 };
+        const side = p.spawnSide === 'red' ? 'red' : 'blue';
+        p.spawnIdx = (r.sideSpawnCursor[side]++) % 4;
         p.spawnProtectUntil = Date.now() + SPAWN_PROTECT_MS;
         io.to(`sl:${roomCode}`).emit('sl:p_respawn', {
           playerId: p.id,
+          spawnSide: side,
           spawnIdx: p.spawnIdx
         });
         broadcastRoom(io, r);
