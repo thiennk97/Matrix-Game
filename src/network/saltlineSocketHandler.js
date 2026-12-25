@@ -147,12 +147,26 @@ function listSummaries() {
   for (const room of rooms.values()) {
     if (room.players.size === 0) continue;
     const host = room.players.get(room.hostPlayerId);
+    let blueCount = 0;
+    let redCount = 0;
+    const playerList = [];
+    for (const p of room.players.values()) {
+      if (p.team === 'blue') blueCount++;
+      else if (p.team === 'red') redCount++;
+      playerList.push({ name: p.name, team: p.team, alive: Boolean(p.alive) });
+    }
     out.push({
       roomCode: room.roomCode,
       hostName: host ? host.name : 'Host',
       mode: room.mode,
       mapId: room.mapId || 'cs_italy',
+      economyMode: room.economyMode || 'cs',
       status: room.status,
+      round: room.round || 1,
+      scores: { ...room.scores },
+      blueCount,
+      redCount,
+      players: playerList,
       playerCount: room.players.size,
       maxPlayers: MAX_PLAYERS,
       joinable: room.players.size < MAX_PLAYERS && room.status !== 'FINISHED'
@@ -442,7 +456,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
   socket.on('sl:create_room', (payload = {}, ack) => {
     removeFromRoom(io, socket);
     const roomCode = genRoomCode();
-    const mode = payload.mode === 'tdm' ? 'tdm' : 'ffa';
+    const mode = payload.mode === 'ffa' ? 'ffa' : 'tdm';
     const mapId = VALID_MAPS.includes(payload.mapId) ? payload.mapId : 'cs_italy';
     const playerId = `sl_${socket.id.slice(0, 8)}`;
     const playerName = sanitizeName(payload.playerName);

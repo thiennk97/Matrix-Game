@@ -2054,6 +2054,52 @@ float wpnNoise(vec3 x) {
       .slmp-p-row { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 8px; background: rgba(15,23,42,0.85); border-left: 3px solid #fb923c; }
       .slmp-p-row.blue { border-left-color: #38bdf8; }
       .slmp-p-row.red { border-left-color: #f43f5e; }
+      .slmp-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0; }
+      @media (max-width: 680px) { .slmp-teams { grid-template-columns: 1fr; } }
+      .slmp-team-box { background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.22); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+      .slmp-team-box.blue { border-color: rgba(56,189,248,0.45); box-shadow: inset 0 1px 0 rgba(56,189,248,0.18); }
+      .slmp-team-box.red { border-color: rgba(244,63,94,0.45); box-shadow: inset 0 1px 0 rgba(244,63,94,0.18); }
+      .slmp-team-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid rgba(148,163,184,0.14); }
+      .slmp-team-title { margin: 0; font-size: 14px; font-weight: 800; letter-spacing: 0.4px; }
+      .slmp-team-box.blue .slmp-team-title { color: #38bdf8; }
+      .slmp-team-box.red .slmp-team-title { color: #fb7185; }
+      .slmp-team-sub { font-size: 11px; color: #94a3b8; display: block; margin-top: 2px; }
+      .slmp-switch-btn { padding: 6px 10px; border-radius: 7px; font-size: 11px; font-weight: 800; cursor: pointer; border: 1px solid transparent; transition: transform .12s, filter .12s; }
+      .slmp-switch-btn.blue { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.55); color: #7dd3fc; }
+      .slmp-switch-btn.red { background: rgba(244,63,94,0.18); border-color: rgba(244,63,94,0.55); color: #fda4af; }
+      .slmp-switch-btn:hover:not(:disabled) { filter: brightness(1.18); transform: translateY(-1px); }
+      .slmp-switch-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+      .slmp-slots { display: flex; flex-direction: column; gap: 7px; }
+      .slmp-slot { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 10px; border-radius: 9px; background: rgba(2,6,23,0.45); border: 1px dashed rgba(148,163,184,0.22); }
+      .slmp-slot.occupied { border-style: solid; background: rgba(15,23,42,0.92); border-color: rgba(148,163,184,0.28); }
+      .slmp-slot.me { border-color: rgba(56,189,248,0.65); box-shadow: 0 0 0 1px rgba(56,189,248,0.25); }
+      .slmp-slot.empty-joinable { cursor: pointer; }
+      .slmp-slot.empty-joinable:hover { background: rgba(56,189,248,0.08); border-color: rgba(148,163,184,0.48); }
+      .slmp-avatar { width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font: 900 13px/1 system-ui, sans-serif; flex-shrink: 0; }
+      .slmp-avatar.blue { background: rgba(56,189,248,0.2); color: #38bdf8; border: 1px solid rgba(56,189,248,0.45); }
+      .slmp-avatar.red { background: rgba(244,63,94,0.2); color: #fb7185; border: 1px solid rgba(244,63,94,0.45); }
+      .slmp-avatar.ffa { background: rgba(251,146,60,0.2); color: #fb923c; border: 1px solid rgba(251,146,60,0.45); }
+      .slmp-slot-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+      .slmp-slot-name { font-size: 13px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+      .slmp-slot-state { font-size: 11px; color: #94a3b8; }
+      .slmp-slot-state.ready { color: #4ade80; }
+      .slmp-slot-state.playing { color: #fbbf24; font-weight: 700; }
+      .slmp-slot-state.dead { color: #f87171; }
+      .slmp-badge { font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; letter-spacing: 0.3px; }
+      .slmp-badge.host { background: rgba(250,204,21,0.18); color: #facc15; border: 1px solid rgba(250,204,21,0.4); }
+      .slmp-badge.you { background: rgba(56,189,248,0.2); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.4); }
+      .slmp-status-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.4px; }
+      .slmp-status-pill.lobby { background: rgba(34,197,94,0.16); color: #4ade80; border: 1px solid rgba(34,197,94,0.4); }
+      .slmp-status-pill.playing { background: rgba(249,115,22,0.2); color: #fb923c; border: 1px solid rgba(249,115,22,0.5); }
+      .slmp-room-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 10px; background: rgba(2,6,23,0.68); border: 1px solid rgba(148,163,184,0.18); }
+      .slmp-room-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      .slmp-room-teams { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 700; }
+      .slmp-pill-a { color: #38bdf8; background: rgba(56,189,248,0.14); padding: 2px 7px; border-radius: 5px; }
+      .slmp-pill-b { color: #fb7185; background: rgba(244,63,94,0.14); padding: 2px 7px; border-radius: 5px; }
+      .slmp-room-roster { font-size: 11px; color: #cbd5e1; display: flex; flex-wrap: wrap; gap: 4px; }
+      .slmp-roster-chip { padding: 1px 6px; border-radius: 4px; background: rgba(15,23,42,0.85); border: 1px solid rgba(148,163,184,0.2); }
+      .slmp-roster-chip.blue { border-color: rgba(56,189,248,0.4); color: #bae6fd; }
+      .slmp-roster-chip.red { border-color: rgba(244,63,94,0.4); color: #fecdd3; }
 
       .slmp-hud { position: fixed; inset: 0; pointer-events: none; z-index: 95; font-family: system-ui, sans-serif; }
       .slmp-topbar {
@@ -3520,7 +3566,7 @@ float wpnNoise(vec3 x) {
   let chBloom = 0;
   let lobbyError = '';
   let buyFeedback = '';
-  let selectedMode = 'ffa';
+  let selectedMode = 'tdm';
   let selectedMap = 'cs_italy';
 
   function openBuyMenu() {
@@ -3811,7 +3857,7 @@ float wpnNoise(vec3 x) {
 
     entryBtn = document.createElement('button');
     entryBtn.className = 'slmp-entry-btn';
-    entryBtn.textContent = '⚡ ONLINE PvP (4 NGƯỜI)';
+    entryBtn.textContent = '⚡ ONLINE PvP (4v4 ĐỘI A-B)';
     entryBtn.onclick = () => openLobby();
     document.body.appendChild(entryBtn);
 
@@ -3938,7 +3984,7 @@ float wpnNoise(vec3 x) {
     if (!force && sig === lastHudSig) return;
     lastHudSig = sig;
     const scoreHtml = currentRoom.mode === 'tdm'
-      ? `<span class="slmp-sc-blue">CT ${currentRoom.scores.blue} (${aliveBlue} sống)</span> <span>vs</span> <span class="slmp-sc-red">(${aliveRed} sống) ${currentRoom.scores.red} T</span>`
+      ? `<span class="slmp-sc-blue">🔵 ĐỘI A ${currentRoom.scores.blue} (${aliveBlue} sống)</span> <span>vs</span> <span class="slmp-sc-red">(${aliveRed} sống) ${currentRoom.scores.red} ĐỘI B 🔴</span>`
       : `<span>FFA (${currentRoom.players.filter((p) => p.alive).length}/${currentRoom.players.length} sống) • Chạm ${winLim}R</span>`;
     topbarEl.innerHTML = `
       <span>PHÒNG ${currentRoom.roomCode}</span><span>•</span>
@@ -4433,23 +4479,44 @@ float wpnNoise(vec3 x) {
 
   function renderScoreboard() {
     if (!currentRoom) return;
+    const isTdm = currentRoom.mode === 'tdm';
+    const renderRows = (list) => list.map((p) => `<tr style="opacity:${p.alive ? 1 : 0.55}">
+      <td><b>${p.name}</b>${p.id === myPlayerId ? ' <span style="color:#38bdf8">(Bạn)</span>' : ''}</td>
+      <td>${p.alive ? '<span style="color:#4ade80">● Sống</span>' : '<span style="color:#f87171">💀 Hạ</span>'}</td>
+      <td>${(WEAPONS[p.activeWeapon] && WEAPONS[p.activeWeapon].name) || 'USP-S'}</td>
+      <td style="color:#4ade80">$${p.money ?? 0}</td>
+      <td><b>${p.kills}</b> / ${p.deaths}</td>
+    </tr>`).join('');
+    if (isTdm) {
+      const teamA = currentRoom.players.filter((p) => p.team === 'blue').sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+      const teamB = currentRoom.players.filter((p) => p.team === 'red').sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+      boardEl.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <span class="slmp-kicker">SALTLINE PvP • PHÒNG ${currentRoom.roomCode} • ROUND ${currentRoom.round || 1}</span>
+          <span style="font-weight:800;font-size:13px"><span style="color:#38bdf8">🔵 ĐỘI A ${currentRoom.scores.blue}</span> : <span style="color:#fb7185">${currentRoom.scores.red} ĐỘI B 🔴</span></span>
+        </div>
+        <div style="font-size:12px;font-weight:800;color:#38bdf8;margin:6px 0 2px">🛡️ ĐỘI A — CT (XANH) (${teamA.length}/4)</div>
+        <table>
+          <thead><tr><th>Người chơi</th><th>Trạng thái</th><th>Vũ khí</th><th>$</th><th>K / D</th></tr></thead>
+          <tbody>${teamA.length ? renderRows(teamA) : '<tr><td colspan="5" style="color:#64748b;text-align:center">Trống</td></tr>'}</tbody>
+        </table>
+        <div style="font-size:12px;font-weight:800;color:#fb7185;margin:10px 0 2px">🛡️ ĐỘI B — T (ĐỎ) (${teamB.length}/4)</div>
+        <table>
+          <thead><tr><th>Người chơi</th><th>Trạng thái</th><th>Vũ khí</th><th>$</th><th>K / D</th></tr></thead>
+          <tbody>${teamB.length ? renderRows(teamB) : '<tr><td colspan="5" style="color:#64748b;text-align:center">Trống</td></tr>'}</tbody>
+        </table>
+      `;
+      return;
+    }
     const sorted = [...currentRoom.players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     boardEl.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center">
-        <span class="slmp-kicker">SALTLINE PvP • PHÒNG ${currentRoom.roomCode}</span>
-        <span class="slmp-muted">${currentRoom.mode === 'tdm' ? '2v2 TEAM DEATHMATCH' : 'FREE-FOR-ALL 4P'}</span>
+        <span class="slmp-kicker">SALTLINE PvP • PHÒNG ${currentRoom.roomCode} • ROUND ${currentRoom.round || 1}</span>
+        <span class="slmp-muted">ĐẤU ĐƠN (FFA) • ${currentRoom.players.length}/${currentRoom.maxPlayers || 8}</span>
       </div>
       <table>
-        <thead><tr><th>Người chơi</th><th>Đội</th><th>Vũ khí</th><th>$</th><th>K / D</th></tr></thead>
-        <tbody>
-          ${sorted.map((p) => `<tr>
-            <td><b>${p.name}</b>${p.id === myPlayerId ? ' (Bạn)' : ''}</td>
-            <td style="color:${p.team === 'blue' ? '#38bdf8' : p.team === 'red' ? '#fb7185' : '#fb923c'}">${p.team.toUpperCase()}</td>
-            <td>${(WEAPONS[p.activeWeapon] && WEAPONS[p.activeWeapon].name) || 'PAC-9'}</td>
-            <td style="color:#4ade80">$${p.money ?? 0}</td>
-            <td><b>${p.kills}</b> / ${p.deaths}</td>
-          </tr>`).join('')}
-        </tbody>
+        <thead><tr><th>Người chơi</th><th>Trạng thái</th><th>Vũ khí</th><th>$</th><th>K / D</th></tr></thead>
+        <tbody>${renderRows(sorted)}</tbody>
       </table>
     `;
   }
@@ -4567,46 +4634,123 @@ float wpnNoise(vec3 x) {
     if (currentRoom) {
       const isHost = currentRoom.hostPlayerId === myPlayerId;
       const me = getMyPlayer();
+      const isPlaying = currentRoom.status === 'PLAYING';
+      const maxPerTeam = Math.ceil((currentRoom.maxPlayers || 8) / 2);
+      const teamA = currentRoom.players.filter((p) => p.team === 'blue');
+      const teamB = currentRoom.players.filter((p) => p.team === 'red');
+      const renderSlot = (p, teamKey, teamTag) => {
+        if (!p) {
+          const canClickJoin = !isPlaying && currentRoom.mode === 'tdm' && me && me.team !== teamKey;
+          return `<div class="slmp-slot ${canClickJoin ? 'empty-joinable' : ''}" ${canClickJoin ? `data-switch-team="${teamKey}"` : ''}>
+            <span class="slmp-muted" style="font-size:12px">${canClickJoin ? `＋ Vị trí trống — bấm để vào Đội ${teamTag}` : 'Vị trí trống'}</span>
+          </div>`;
+        }
+        const stateCls = isPlaying ? (p.alive ? 'playing' : 'dead') : 'ready';
+        const stateTxt = isPlaying
+          ? (p.alive ? `🎮 Đang trong trận • ${p.kills}/${p.deaths} K/D` : `💀 Đã hạ • ${p.kills}/${p.deaths} K/D`)
+          : `🟢 Sẵn sàng • ${OPERATOR_LABELS[p.skinId] || 'OP'}`;
+        return `<div class="slmp-slot occupied ${p.id === myPlayerId ? 'me' : ''}">
+          <div class="slmp-avatar ${teamKey}">${teamTag}</div>
+          <div class="slmp-slot-info">
+            <span class="slmp-slot-name">
+              ${p.name}
+              ${p.id === currentRoom.hostPlayerId ? '<span class="slmp-badge host">👑 HOST</span>' : ''}
+              ${p.id === myPlayerId ? '<span class="slmp-badge you">BẠN</span>' : ''}
+            </span>
+            <span class="slmp-slot-state ${stateCls}">${stateTxt}</span>
+          </div>
+        </div>`;
+      };
+
+      const rosterHtml = currentRoom.mode === 'tdm'
+        ? `<div class="slmp-teams">
+            <div class="slmp-team-box blue">
+              <div class="slmp-team-head">
+                <div>
+                  <h3 class="slmp-team-title">🛡️ ĐỘI A — CT (XANH) (${teamA.length}/${maxPerTeam})</h3>
+                  <span class="slmp-team-sub">Căn cứ CT • Chống khủng bố</span>
+                </div>
+                ${!isPlaying && me && me.team !== 'blue'
+                  ? `<button class="slmp-switch-btn blue" id="slmp-sw-blue" ${teamA.length >= maxPerTeam ? 'disabled' : ''}>${teamA.length >= maxPerTeam ? 'ĐÃ ĐẦY' : 'CHUYỂN QUA A'}</button>`
+                  : ''}
+              </div>
+              <div class="slmp-slots">
+                ${Array.from({ length: maxPerTeam }, (_, idx) => renderSlot(teamA[idx], 'blue', 'A')).join('')}
+              </div>
+            </div>
+            <div class="slmp-team-box red">
+              <div class="slmp-team-head">
+                <div>
+                  <h3 class="slmp-team-title">🛡️ ĐỘI B — T (ĐỎ) (${teamB.length}/${maxPerTeam})</h3>
+                  <span class="slmp-team-sub">Căn cứ T • Cổng vòm</span>
+                </div>
+                ${!isPlaying && me && me.team !== 'red'
+                  ? `<button class="slmp-switch-btn red" id="slmp-sw-red" ${teamB.length >= maxPerTeam ? 'disabled' : ''}>${teamB.length >= maxPerTeam ? 'ĐÃ ĐẦY' : 'CHUYỂN QUA B'}</button>`
+                  : ''}
+              </div>
+              <div class="slmp-slots">
+                ${Array.from({ length: maxPerTeam }, (_, idx) => renderSlot(teamB[idx], 'red', 'B')).join('')}
+              </div>
+            </div>
+          </div>`
+        : `<div class="slmp-teams">
+            <div class="slmp-slots">${Array.from({ length: 4 }, (_, idx) => renderSlot(currentRoom.players[idx], 'ffa', String(idx + 1))).join('')}</div>
+            <div class="slmp-slots">${Array.from({ length: 4 }, (_, idx) => renderSlot(currentRoom.players[idx + 4], 'ffa', String(idx + 5))).join('')}</div>
+          </div>`;
+
       lobbyEl.innerHTML = `
         <div class="slmp-modal">
           <div class="slmp-head">
             <div>
-              <div class="slmp-kicker">SALTLINE ONLINE • PHÒNG CHỜ PvP</div>
-              <h2 class="slmp-title">MÃ PHÒNG: <span style="color:#fb923c">${currentRoom.roomCode}</span> (${currentRoom.players.length}/${currentRoom.maxPlayers || 8})</h2>
+              <div class="slmp-kicker" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span>SALTLINE ONLINE • PHÒNG PvP</span>
+                <span class="slmp-status-pill ${isPlaying ? 'playing' : 'lobby'}">${isPlaying ? `🔥 ĐANG TRONG TRẬN • ROUND ${currentRoom.round || 1} (${currentRoom.scores.blue}:${currentRoom.scores.red})` : '⏳ ĐANG CHỜ TRONG SẢNH'}</span>
+              </div>
+              <h2 class="slmp-title" style="display:flex;align-items:center;gap:8px;margin-top:4px">
+                MÃ PHÒNG: <span style="color:#fb923c">${currentRoom.roomCode}</span>
+                <button class="slmp-close" id="slmp-copy-code" style="font-size:11px;padding:4px 8px">📋 Copy</button>
+                <span style="font-size:13px;color:#94a3b8">(${currentRoom.players.length}/${currentRoom.maxPlayers || 8})</span>
+              </h2>
             </div>
             <button class="slmp-btn danger" id="slmp-leave">Rời phòng</button>
           </div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px">
-            <div class="slmp-seg" style="width:270px">
-              <button class="${currentRoom.mode === 'ffa' ? 'active' : ''}" id="slmp-m-ffa" ${isHost ? '' : 'disabled'}>Đấu Đơn 8P (FFA)</button>
-              <button class="${currentRoom.mode === 'tdm' ? 'active' : ''}" id="slmp-m-tdm" ${isHost ? '' : 'disabled'}>Đội 4v4 (TDM)</button>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px">
+            <div class="slmp-seg" style="width:250px">
+              <button class="${currentRoom.mode === 'tdm' ? 'active' : ''}" id="slmp-m-tdm" ${isHost && !isPlaying ? '' : 'disabled'}>🔵🔴 Đội A-B (4v4)</button>
+              <button class="${currentRoom.mode === 'ffa' ? 'active' : ''}" id="slmp-m-ffa" ${isHost && !isPlaying ? '' : 'disabled'}>⚔️ Đấu Đơn (FFA)</button>
+            </div>
+            <div class="slmp-seg" style="width:240px">
+              <button class="${(currentRoom.mapId || 'cs_italy') === 'cs_italy' ? 'active' : ''}" id="slmp-map-italy" ${isHost && !isPlaying ? '' : 'disabled'}>🏛️ cs_italy</button>
+              <button class="${currentRoom.mapId === 'berth4' ? 'active' : ''}" id="slmp-map-berth" ${isHost && !isPlaying ? '' : 'disabled'}>🚢 Berth 4</button>
             </div>
             <div class="slmp-seg" style="width:260px">
-              <button class="${(currentRoom.mapId || 'cs_italy') === 'cs_italy' ? 'active' : ''}" id="slmp-map-italy" ${isHost ? '' : 'disabled'}>🏛️ cs_italy</button>
-              <button class="${currentRoom.mapId === 'berth4' ? 'active' : ''}" id="slmp-map-berth" ${isHost ? '' : 'disabled'}>🚢 Berth 4</button>
+              <button class="${(currentRoom.economyMode || 'cs') === 'cs' ? 'active' : ''}" id="slmp-ec-cs" ${isHost && !isPlaying ? '' : 'disabled'}>💰 Kinh tế CS ($1500)</button>
+              <button class="${currentRoom.economyMode === 'free' ? 'active' : ''}" id="slmp-ec-free" ${isHost && !isPlaying ? '' : 'disabled'}>💎 Tự do ($99k)</button>
             </div>
-            <div class="slmp-seg" style="width:260px">
-              <button class="${(currentRoom.economyMode || 'cs') === 'cs' ? 'active' : ''}" id="slmp-ec-cs" ${isHost ? '' : 'disabled'}>💰 Kinh tế CS ($1500)</button>
-              <button class="${currentRoom.economyMode === 'free' ? 'active' : ''}" id="slmp-ec-free" ${isHost ? '' : 'disabled'}>💎 Tự do ($99k)</button>
-            </div>
-            ${currentRoom.mode === 'tdm' ? `<div style="display:flex;gap:6px"><button class="slmp-btn cyan" id="slmp-sw-blue">Vào Đội Xanh</button><button class="slmp-btn danger" id="slmp-sw-red">Vào Đội Đỏ</button></div>` : ''}
           </div>
-          <div class="slmp-players">
-            ${currentRoom.players.map((p) => `<div class="slmp-p-row ${p.team}">
-              <span><b>${p.name}</b> <span style="color:#64748b;font-size:11px">[${OPERATOR_LABELS[p.skinId] || 'OP'}]</span> ${p.id === currentRoom.hostPlayerId ? '<span style="color:#facc15;font-size:11px">[HOST]</span>' : ''} ${p.id === myPlayerId ? '<span style="color:#38bdf8;font-size:11px">[BẠN]</span>' : ''}</span>
-              <span style="font-size:12px;color:#94a3b8">${p.team === 'blue' ? '🔵 BLUE' : p.team === 'red' ? '🔴 RED' : '⚔️ FFA'}</span>
-            </div>`).join('')}
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;flex-wrap:wrap;gap:10px">
-            <span class="slmp-muted">16 súng Blender • 6 nhân vật CS ngẫu nhiên • <b>[B]</b> Mua • <b>[Q]</b> Ngắm • <b>[G]</b> Đồ họa</span>
-            ${isHost ? '<button class="slmp-btn primary" id="slmp-start">🎯 BẮT ĐẦU TRẬN ĐẤU PvP</button>' : '<span class="slmp-muted">Đang chờ chủ phòng bắt đầu...</span>'}
+          ${rosterHtml}
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;flex-wrap:wrap;gap:10px">
+            <span class="slmp-muted">19 súng Blender • <b>[B]</b> Mua • <b>[Giữ Q]</b> Ngắm • <b>[4][5]</b> Bom • <b>[TAB]</b> Bảng điểm</span>
+            ${isPlaying
+              ? '<button class="slmp-btn primary" id="slmp-resume">🎮 QUAY LẠI TRẬN ĐẤU</button>'
+              : (isHost ? '<button class="slmp-btn primary" id="slmp-start">🎯 BẮT ĐẦU TRẬN ĐẤU PvP</button>' : '<span class="slmp-muted">Đang chờ chủ phòng bắt đầu...</span>')}
           </div>
         </div>
       `;
       lobbyEl.querySelector('#slmp-leave').onclick = () => leaveOnlineRoom();
+      const copyBtn = lobbyEl.querySelector('#slmp-copy-code');
+      if (copyBtn) {
+        copyBtn.onclick = () => {
+          if (navigator.clipboard) navigator.clipboard.writeText(currentRoom.roomCode).catch(() => {});
+          copyBtn.textContent = '✅ Đã copy';
+          setTimeout(() => { copyBtn.textContent = '📋 Copy'; }, 1400);
+        };
+      }
       const startBtn = lobbyEl.querySelector('#slmp-start');
       if (startBtn) startBtn.onclick = () => socket.emit('sl:start_match');
-      if (isHost) {
+      const resumeBtn = lobbyEl.querySelector('#slmp-resume');
+      if (resumeBtn) resumeBtn.onclick = () => closeLobby();
+      if (isHost && !isPlaying) {
         lobbyEl.querySelector('#slmp-m-ffa').onclick = () => socket.emit('sl:set_mode', { mode: 'ffa' });
         lobbyEl.querySelector('#slmp-m-tdm').onclick = () => socket.emit('sl:set_mode', { mode: 'tdm' });
         lobbyEl.querySelector('#slmp-map-italy').onclick = () => socket.emit('sl:set_map', { mapId: 'cs_italy' });
@@ -4618,6 +4762,9 @@ float wpnNoise(vec3 x) {
       const swR = lobbyEl.querySelector('#slmp-sw-red');
       if (swB && me && me.team !== 'blue') swB.onclick = () => socket.emit('sl:switch_team', { team: 'blue' });
       if (swR && me && me.team !== 'red') swR.onclick = () => socket.emit('sl:switch_team', { team: 'red' });
+      lobbyEl.querySelectorAll('[data-switch-team]').forEach((el) => {
+        el.onclick = () => socket.emit('sl:switch_team', { team: el.getAttribute('data-switch-team') });
+      });
       return;
     }
 
@@ -4625,8 +4772,8 @@ float wpnNoise(vec3 x) {
       <div class="slmp-modal">
         <div class="slmp-head">
           <div>
-            <div class="slmp-kicker">SALTLINE • 16 BLENDER WEAPONS • 6 CS OPERATORS</div>
-            <h2 class="slmp-title">SALTLINE ONLINE PvP (4P + KHO SÚNG CS)</h2>
+            <div class="slmp-kicker">SALTLINE • 19 BLENDER WEAPONS • 6 CS OPERATORS</div>
+            <h2 class="slmp-title">SALTLINE ONLINE PvP (ĐỘI A-B 4v4 + KHO SÚNG CS)</h2>
           </div>
           <button class="slmp-close" id="slmp-close">✕ Đóng (Chơi Solo • B đổi súng)</button>
         </div>
@@ -4634,7 +4781,7 @@ float wpnNoise(vec3 x) {
         <div class="slmp-grid">
           <div class="slmp-box">
             <div><label class="slmp-label">Tên chiến binh</label><input class="slmp-input" id="slmp-name" maxlength="18" value="${savedName}" /></div>
-            <div><label class="slmp-label">Chế độ chơi</label><div class="slmp-seg"><button id="slmp-mode-ffa" class="${selectedMode === 'ffa' ? 'active' : ''}">⚔️ Đấu Đơn 4P (FFA)</button><button id="slmp-mode-tdm" class="${selectedMode === 'tdm' ? 'active' : ''}">🔵🔴 Đội 2v2 (TDM)</button></div></div>
+            <div><label class="slmp-label">Chế độ chơi</label><div class="slmp-seg"><button id="slmp-mode-tdm" class="${selectedMode === 'tdm' ? 'active' : ''}">🔵🔴 Đội A-B (4v4)</button><button id="slmp-mode-ffa" class="${selectedMode === 'ffa' ? 'active' : ''}">⚔️ Đấu Đơn (FFA)</button></div></div>
             <div><label class="slmp-label">Bản đồ thi đấu</label><div class="slmp-seg"><button id="slmp-pick-italy" class="${selectedMap === 'cs_italy' ? 'active' : ''}">🏛️ cs_italy (CS 1.6)</button><button id="slmp-pick-berth" class="${selectedMap === 'berth4' ? 'active' : ''}">🚢 Berth 4 (Cảng)</button></div></div>
             <button class="slmp-btn primary" id="slmp-create">+ TẠO PHÒNG PvP MỚI</button>
             <div style="border-top:1px solid rgba(148,163,184,0.16);padding-top:10px">
@@ -4649,8 +4796,27 @@ float wpnNoise(vec3 x) {
             </div>
             <div class="slmp-room-list">
               ${openRooms.length === 0
-                ? '<div class="slmp-muted" style="text-align:center;padding:28px 8px">Chưa có phòng nào. Đóng popup rồi nhấn <b>[B]</b> để thử ngay 16 súng Blender (B51 M249, AUG, SG553, SSG08, FAMAS, MAC10...)!</div>'
-                : openRooms.map((r) => `<div class="slmp-room-item"><div><div class="slmp-code">${r.roomCode}</div><div class="slmp-muted">${r.hostName} • ${r.mode.toUpperCase()} • ${r.playerCount}/4 • ${r.status}</div></div>${r.joinable ? `<button class="slmp-btn cyan slmp-join-item" data-code="${r.roomCode}" style="padding:7px 12px;font-size:11px">Vào</button>` : '<span class="slmp-muted">Đầy</span>'}</div>`).join('')}
+                ? '<div class="slmp-muted" style="text-align:center;padding:28px 8px">Chưa có phòng nào. Đóng popup rồi nhấn <b>[B]</b> để thử ngay 19 vũ khí Blender!</div>'
+                : openRooms.map((r) => {
+                  const playing = r.status === 'PLAYING';
+                  const roster = Array.isArray(r.players) ? r.players : [];
+                  return `<div class="slmp-room-card">
+                    <div class="slmp-room-top">
+                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                        <span class="slmp-code">${r.roomCode}</span>
+                        <span class="slmp-status-pill ${playing ? 'playing' : 'lobby'}">${playing ? `🔥 Đang trong trận • R${r.round || 1}` : '⏳ Đang chờ'}</span>
+                      </div>
+                      ${r.joinable ? `<button class="slmp-btn cyan slmp-join-item" data-code="${r.roomCode}" style="padding:6px 12px;font-size:11px">${playing ? 'Vào chiến' : 'Tham gia'}</button>` : '<span class="slmp-muted">Đầy</span>'}
+                    </div>
+                    <div class="slmp-room-teams">
+                      ${r.mode === 'tdm'
+                        ? `<span class="slmp-pill-a">🔵 Đội A ${r.blueCount ?? 0}/4</span><span class="slmp-muted">VS</span><span class="slmp-pill-b">🔴 Đội B ${r.redCount ?? 0}/4</span>`
+                        : `<span class="slmp-muted">⚔️ FFA • ${r.playerCount}/${r.maxPlayers || 8}</span>`}
+                      <span class="slmp-muted">• ${r.mapId === 'berth4' ? 'Berth 4' : 'cs_italy'}</span>
+                    </div>
+                    ${roster.length ? `<div class="slmp-room-roster">${roster.map((p) => `<span class="slmp-roster-chip ${p.team}">${p.team === 'blue' ? 'A' : p.team === 'red' ? 'B' : '•'} ${p.name}${playing ? (p.alive ? ' 🟢' : ' 💀') : ''}</span>`).join('')}</div>` : ''}
+                  </div>`;
+                }).join('')}
             </div>
           </div>
         </div>
