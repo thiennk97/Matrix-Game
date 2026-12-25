@@ -49,157 +49,222 @@
   let localDeathTimer = null;
   let killBannerTimer = 0;
 
-  // Solo loadout state (so [B] Buy Menu & all 16 Blender weapons work in Solo too!)
+  // Solo loadout state (so [B] Buy Menu & all 16 Blender weapons + grenades work in Solo too!)
   const soloLoadout = {
     primaryWeapon: 'pac9',
     secondaryWeapon: 'usp',
-    activeWeapon: 'pac9'
+    meleeWeapon: 'knife',
+    activeWeapon: 'pac9',
+    heCount: 2,
+    flashCount: 3
   };
 
   // Pre-allocated scratch vectors (zero GC per shot / frame!)
   let _scOrigin, _scDir, _scTarget, _scCenter, _scMuzzle, _scSpread;
 
   // ---------------------------------------------------------------------------
-  // 1. Complete Tactical Weapon Arsenal (All 10 Blender .glb Models + PAC-9)
+  // 1. Complete Tactical Weapon Arsenal (CS-Calibrated Recoil + 6 Distinct 3D Reticles)
   // ---------------------------------------------------------------------------
   const WEAPONS = {
     usp: {
       id: 'usp', name: 'USP-S Tactical', slot: 'secondary', price: 0,
       dmg: 24, pellets: 1, magSize: 12, reserveMax: 60, reloadSec: 1.55,
       fireDelayMs: 165, auto: false,
-      baseSpread: 0.011, adsSpread: 0.0025, moveInacc: 0.012, jumpInacc: 0.055,
-      recoilPitch: 0.013, recoilYaw: 0.006, bloomAdd: 0.006, maxBloom: 0.032,
-      adsFov: 60, muzzleZ: -0.34, soundClass: 'silenced', opticType: 'iron_pistol', opticColor: '#4ade80', scope: false
+      baseSpread: 0.009, adsSpread: 0.0018, moveInacc: 0.010, jumpInacc: 0.050,
+      recoilPitch: 0.0075, recoilYaw: 0.0020, climbShots: 4, bloomAdd: 0.0045, maxBloom: 0.024,
+      adsFov: 60, muzzleZ: -0.34, soundClass: 'silenced', opticType: 'tritium_3dot', opticColor: '#22ff66', scope: false
     },
     g34: {
       id: 'g34', name: 'Glock 34 Match', slot: 'secondary', price: 500,
       dmg: 29, pellets: 1, magSize: 17, reserveMax: 85, reloadSec: 1.5,
       fireDelayMs: 135, auto: false,
-      baseSpread: 0.012, adsSpread: 0.0028, moveInacc: 0.01, jumpInacc: 0.05,
-      recoilPitch: 0.015, recoilYaw: 0.008, bloomAdd: 0.007, maxBloom: 0.036,
-      adsFov: 60, muzzleZ: -0.30, soundClass: 'pistol', opticType: 'reddot', opticColor: '#ef4444', scope: false
+      baseSpread: 0.010, adsSpread: 0.0022, moveInacc: 0.009, jumpInacc: 0.045,
+      recoilPitch: 0.0085, recoilYaw: 0.0028, climbShots: 5, bloomAdd: 0.0050, maxBloom: 0.028,
+      adsFov: 60, muzzleZ: -0.30, soundClass: 'pistol', opticType: 'reflex_dot', opticColor: '#ff2b2b', scope: false
     },
     deagle: {
       id: 'deagle', name: 'Desert Eagle .50', slot: 'secondary', price: 650,
       dmg: 56, pellets: 1, magSize: 7, reserveMax: 35, reloadSec: 1.85,
-      fireDelayMs: 360, auto: false,
-      baseSpread: 0.010, adsSpread: 0.0018, moveInacc: 0.024, jumpInacc: 0.08,
-      recoilPitch: 0.048, recoilYaw: 0.016, bloomAdd: 0.018, maxBloom: 0.06,
-      adsFov: 56, muzzleZ: -0.32, soundClass: 'deagle', opticType: 'iron_pistol', opticColor: '#ef4444', scope: false
+      fireDelayMs: 350, auto: false,
+      baseSpread: 0.009, adsSpread: 0.0012, moveInacc: 0.020, jumpInacc: 0.072,
+      recoilPitch: 0.0260, recoilYaw: 0.0055, climbShots: 2, bloomAdd: 0.0140, maxBloom: 0.048,
+      adsFov: 54, muzzleZ: -0.32, soundClass: 'deagle', opticType: 'tritium_3dot', opticColor: '#ff2820', scope: false
     },
     m3: {
       id: 'm3', name: 'M3 Super 90', slot: 'primary', price: 1500,
       dmg: 19, pellets: 7, magSize: 8, reserveMax: 32, reloadSec: 2.35,
       fireDelayMs: 740, auto: false, pumpAction: true,
-      baseSpread: 0.058, adsSpread: 0.042, moveInacc: 0.016, jumpInacc: 0.04,
-      recoilPitch: 0.056, recoilYaw: 0.022, bloomAdd: 0.01, maxBloom: 0.03,
-      adsFov: 62, muzzleZ: -0.58, soundClass: 'shotgun', opticType: 'ghost_ring', opticColor: '#4ade80', scope: false
+      baseSpread: 0.056, adsSpread: 0.040, moveInacc: 0.015, jumpInacc: 0.038,
+      recoilPitch: 0.0320, recoilYaw: 0.0080, climbShots: 1, bloomAdd: 0.0080, maxBloom: 0.026,
+      adsFov: 62, muzzleZ: -0.58, soundClass: 'shotgun', opticType: 'shotgun_circle', opticColor: '#4ade80', scope: false
     },
     mp5: {
       id: 'mp5', name: 'MP5 Navy', slot: 'primary', price: 1200,
       dmg: 22, pellets: 1, magSize: 30, reserveMax: 120, reloadSec: 1.9,
-      fireDelayMs: 82, auto: true,
-      baseSpread: 0.018, adsSpread: 0.0055, moveInacc: 0.011, jumpInacc: 0.045,
-      recoilPitch: 0.009, recoilYaw: 0.007, bloomAdd: 0.0045, maxBloom: 0.042,
-      adsFov: 56, muzzleZ: -0.46, soundClass: 'smg', opticType: 'reddot', opticColor: '#ef4444', scope: false
+      fireDelayMs: 80, auto: true,
+      baseSpread: 0.015, adsSpread: 0.0038, moveInacc: 0.009, jumpInacc: 0.040,
+      recoilPitch: 0.0052, recoilYaw: 0.0026, climbShots: 8, bloomAdd: 0.0032, maxBloom: 0.030,
+      sprayCurve: [0, 0.001, 0.002, 0.003, -0.002, -0.004, -0.002, 0.003, 0.004, -0.003],
+      adsFov: 56, muzzleZ: -0.46, soundClass: 'smg', opticType: 'reflex_dot', opticColor: '#ff3030', scope: false
     },
     p90: {
       id: 'p90', name: 'FN P90', slot: 'primary', price: 1800,
       dmg: 20, pellets: 1, magSize: 50, reserveMax: 150, reloadSec: 2.3,
       fireDelayMs: 68, auto: true,
-      baseSpread: 0.022, adsSpread: 0.007, moveInacc: 0.008, jumpInacc: 0.04,
-      recoilPitch: 0.008, recoilYaw: 0.006, bloomAdd: 0.0038, maxBloom: 0.046,
-      adsFov: 56, muzzleZ: -0.42, soundClass: 'smg', opticType: 'reddot', opticColor: '#ef4444', scope: false
+      baseSpread: 0.018, adsSpread: 0.0048, moveInacc: 0.007, jumpInacc: 0.036,
+      recoilPitch: 0.0056, recoilYaw: 0.0038, climbShots: 12, bloomAdd: 0.0028, maxBloom: 0.036,
+      sprayCurve: [0, 0.001, 0.003, 0.005, 0.004, -0.002, -0.006, -0.005, 0.002, 0.006, 0.003, -0.005],
+      adsFov: 56, muzzleZ: -0.42, soundClass: 'smg', opticType: 'reflex_dot', opticColor: '#22d3ee', scope: false
     },
     pac9: {
       id: 'pac9', name: 'PAC-9 Carbine', slot: 'primary', price: 0,
       dmg: 28, pellets: 1, magSize: 30, reserveMax: 150, reloadSec: 2.1,
       fireDelayMs: 85, auto: true,
-      baseSpread: 0.012, adsSpread: 0.0015, moveInacc: 0.013, jumpInacc: 0.04,
-      recoilPitch: 0.012, recoilYaw: 0.008, bloomAdd: 0.005, maxBloom: 0.04,
-      adsFov: 52, muzzleZ: -0.52, soundClass: 'rifle', opticType: 'native', opticColor: '#4ade80', scope: false
+      baseSpread: 0.012, adsSpread: 0.0016, moveInacc: 0.013, jumpInacc: 0.045,
+      recoilPitch: 0.0088, recoilYaw: 0.0036, climbShots: 9, bloomAdd: 0.0045, maxBloom: 0.036,
+      adsFov: 52, muzzleZ: -0.52, soundClass: 'rifle', opticType: 'native', opticColor: '#ff2b14', scope: false
     },
     ak47: {
       id: 'ak47', name: 'AK-47 (Blender)', slot: 'primary', price: 2500,
       dmg: 38, pellets: 1, magSize: 30, reserveMax: 90, reloadSec: 2.15,
-      fireDelayMs: 102, auto: true,
-      baseSpread: 0.014, adsSpread: 0.003, moveInacc: 0.032, jumpInacc: 0.095,
-      recoilPitch: 0.026, recoilYaw: 0.018, bloomAdd: 0.011, maxBloom: 0.068,
-      sprayCurve: [0, 0.004, 0.012, 0.024, 0.032, 0.022, -0.008, -0.026, -0.036, -0.024, 0.015, 0.034],
-      adsFov: 52, muzzleZ: -0.58, soundClass: 'ak', opticType: 'iron_ak', opticColor: '#4ade80', scope: false
+      fireDelayMs: 100, auto: true,
+      baseSpread: 0.013, adsSpread: 0.0018, moveInacc: 0.024, jumpInacc: 0.080,
+      recoilPitch: 0.0122, recoilYaw: 0.0060, climbShots: 9, bloomAdd: 0.0062, maxBloom: 0.044,
+      // Authentic CS AK-47 "7" spray pattern (3 straight up, pull left, then horizontal weave)
+      sprayCurve: [0, 0.0008, 0.0015, -0.0055, -0.0085, -0.0095, -0.0060, 0.0045, 0.0105, 0.0110, 0.0050, -0.0085, -0.0110, -0.0040, 0.0090],
+      adsFov: 52, muzzleZ: -0.58, soundClass: 'ak', opticType: 'kobra_chevron', opticColor: '#ff9818', scope: false
     },
     m4a1: {
       id: 'm4a1', name: 'M4A1-S (Blender)', slot: 'primary', price: 2700,
       dmg: 33, pellets: 1, magSize: 25, reserveMax: 100, reloadSec: 2.0,
       fireDelayMs: 92, auto: true,
-      baseSpread: 0.010, adsSpread: 0.0018, moveInacc: 0.022, jumpInacc: 0.075,
-      recoilPitch: 0.016, recoilYaw: 0.010, bloomAdd: 0.0065, maxBloom: 0.046,
-      sprayCurve: [0, 0.002, 0.006, 0.010, 0.014, -0.005, -0.016, -0.020, -0.012, 0.008, 0.018],
-      adsFov: 50, muzzleZ: -0.58, soundClass: 'silenced', opticType: 'holo', opticColor: '#4ade80', scope: false
+      baseSpread: 0.009, adsSpread: 0.0012, moveInacc: 0.015, jumpInacc: 0.058,
+      recoilPitch: 0.0072, recoilYaw: 0.0032, climbShots: 8, bloomAdd: 0.0038, maxBloom: 0.028,
+      // Tight CS M4A1-S suppressed spray (forgiving vertical + gentle left/right)
+      sprayCurve: [0, 0.0005, 0.0010, -0.0028, -0.0042, -0.0035, 0.0022, 0.0048, 0.0035, -0.0030, -0.0045],
+      adsFov: 50, muzzleZ: -0.58, soundClass: 'silenced', opticType: 'holo_eotech', opticColor: '#22ff66', scope: false
     },
     honey_badger: {
       id: 'honey_badger', name: 'Q Honey Badger', slot: 'primary', price: 2400,
       dmg: 31, pellets: 1, magSize: 30, reserveMax: 120, reloadSec: 1.9,
       fireDelayMs: 82, auto: true,
-      baseSpread: 0.012, adsSpread: 0.0025, moveInacc: 0.017, jumpInacc: 0.06,
-      recoilPitch: 0.014, recoilYaw: 0.009, bloomAdd: 0.0055, maxBloom: 0.042,
-      adsFov: 52, muzzleZ: -0.52, soundClass: 'silenced', opticType: 'reddot', opticColor: '#ef4444', scope: false
+      baseSpread: 0.010, adsSpread: 0.0015, moveInacc: 0.013, jumpInacc: 0.050,
+      recoilPitch: 0.0076, recoilYaw: 0.0034, climbShots: 8, bloomAdd: 0.0040, maxBloom: 0.030,
+      sprayCurve: [0, 0.0008, 0.0018, -0.0030, -0.0045, 0.0025, 0.0048, -0.0032, -0.0042],
+      adsFov: 52, muzzleZ: -0.52, soundClass: 'silenced', opticType: 'holo_eotech', opticColor: '#38bdf8', scope: false
     },
     awp: {
       id: 'awp', name: 'AWP Magnum (Blender)', slot: 'primary', price: 4200,
       dmg: 118, pellets: 1, magSize: 5, reserveMax: 20, reloadSec: 2.7,
       fireDelayMs: 1280, auto: false, boltAction: true,
-      baseSpread: 0.048, adsSpread: 0.0005, moveInacc: 0.045, jumpInacc: 0.14,
-      recoilPitch: 0.088, recoilYaw: 0.015, bloomAdd: 0.01, maxBloom: 0.04,
+      baseSpread: 0.048, adsSpread: 0.0004, moveInacc: 0.045, jumpInacc: 0.14,
+      recoilPitch: 0.0380, recoilYaw: 0.0050, climbShots: 1, bloomAdd: 0.0080, maxBloom: 0.032,
       adsFov: 22, muzzleZ: -0.68, soundClass: 'sniper', opticType: 'sniper', opticColor: '#ef4444', scope: true
     },
     mac10: {
       id: 'mac10', name: 'MAC-10 SMG', slot: 'primary', price: 1050,
       dmg: 21, pellets: 1, magSize: 30, reserveMax: 120, reloadSec: 1.85,
       fireDelayMs: 60, auto: true,
-      baseSpread: 0.025, adsSpread: 0.0085, moveInacc: 0.009, jumpInacc: 0.042,
-      recoilPitch: 0.011, recoilYaw: 0.012, bloomAdd: 0.005, maxBloom: 0.055,
-      adsFov: 58, muzzleZ: -0.34, soundClass: 'smg', opticType: 'iron_pistol', opticColor: '#4ade80', scope: false
+      baseSpread: 0.022, adsSpread: 0.0068, moveInacc: 0.008, jumpInacc: 0.038,
+      recoilPitch: 0.0068, recoilYaw: 0.0046, climbShots: 10, bloomAdd: 0.0038, maxBloom: 0.042,
+      sprayCurve: [0, 0.002, 0.004, 0.005, 0.003, -0.004, -0.006, 0.003, 0.006, -0.005],
+      adsFov: 58, muzzleZ: -0.34, soundClass: 'smg', opticType: 'reflex_dot', opticColor: '#f59e0b', scope: false
     },
     famas: {
       id: 'famas', name: 'FAMAS F1', slot: 'primary', price: 2050,
       dmg: 29, pellets: 1, magSize: 25, reserveMax: 90, reloadSec: 2.1,
       fireDelayMs: 84, auto: true,
-      baseSpread: 0.013, adsSpread: 0.0028, moveInacc: 0.020, jumpInacc: 0.068,
-      recoilPitch: 0.015, recoilYaw: 0.010, bloomAdd: 0.006, maxBloom: 0.046,
-      adsFov: 52, muzzleZ: -0.52, soundClass: 'rifle', opticType: 'iron_ak', opticColor: '#4ade80', scope: false
+      baseSpread: 0.011, adsSpread: 0.0018, moveInacc: 0.017, jumpInacc: 0.060,
+      recoilPitch: 0.0092, recoilYaw: 0.0044, climbShots: 7, bloomAdd: 0.0048, maxBloom: 0.038,
+      sprayCurve: [0, 0.0012, -0.0035, -0.0055, 0.0030, 0.0062, -0.0045, -0.0060, 0.0050],
+      adsFov: 52, muzzleZ: -0.52, soundClass: 'rifle', opticType: 'kobra_chevron', opticColor: '#84cc16', scope: false
     },
     aug: {
       id: 'aug', name: 'Steyr AUG A3', slot: 'primary', price: 3300,
       dmg: 32, pellets: 1, magSize: 30, reserveMax: 90, reloadSec: 2.25,
       fireDelayMs: 88, auto: true, hideModelInAds: true,
-      baseSpread: 0.012, adsSpread: 0.0014, moveInacc: 0.022, jumpInacc: 0.072,
-      recoilPitch: 0.014, recoilYaw: 0.009, bloomAdd: 0.0055, maxBloom: 0.044,
+      baseSpread: 0.011, adsSpread: 0.0011, moveInacc: 0.018, jumpInacc: 0.062,
+      recoilPitch: 0.0086, recoilYaw: 0.0034, climbShots: 8, bloomAdd: 0.0042, maxBloom: 0.032,
+      sprayCurve: [0, 0.0008, -0.0025, -0.0042, -0.0030, 0.0032, 0.0048, -0.0035],
       adsFov: 36, muzzleZ: -0.54, soundClass: 'rifle', opticType: 'acog', opticColor: '#4ade80', scope: false
     },
     sg553: {
       id: 'sg553', name: 'SG 553 Scoped', slot: 'primary', price: 3000,
       dmg: 36, pellets: 1, magSize: 30, reserveMax: 90, reloadSec: 2.25,
       fireDelayMs: 92, auto: true, hideModelInAds: true,
-      baseSpread: 0.012, adsSpread: 0.0012, moveInacc: 0.024, jumpInacc: 0.078,
-      recoilPitch: 0.017, recoilYaw: 0.011, bloomAdd: 0.0065, maxBloom: 0.050,
+      baseSpread: 0.011, adsSpread: 0.0010, moveInacc: 0.020, jumpInacc: 0.068,
+      recoilPitch: 0.0108, recoilYaw: 0.0046, climbShots: 8, bloomAdd: 0.0048, maxBloom: 0.038,
+      sprayCurve: [0, -0.0015, -0.0040, -0.0065, -0.0050, 0.0045, 0.0072, -0.0055],
       adsFov: 34, muzzleZ: -0.56, soundClass: 'ak', opticType: 'acog', opticColor: '#ef4444', scope: false
     },
     ssg08: {
       id: 'ssg08', name: 'SSG 08 Scout', slot: 'primary', price: 1700,
       dmg: 82, pellets: 1, magSize: 10, reserveMax: 50, reloadSec: 2.15,
       fireDelayMs: 920, auto: false, boltAction: true,
-      baseSpread: 0.032, adsSpread: 0.0007, moveInacc: 0.025, jumpInacc: 0.012,
-      recoilPitch: 0.048, recoilYaw: 0.010, bloomAdd: 0.008, maxBloom: 0.030,
+      baseSpread: 0.032, adsSpread: 0.0006, moveInacc: 0.022, jumpInacc: 0.010,
+      recoilPitch: 0.0220, recoilYaw: 0.0030, climbShots: 1, bloomAdd: 0.0050, maxBloom: 0.020,
       adsFov: 26, muzzleZ: -0.64, soundClass: 'sniper', opticType: 'sniper', opticColor: '#4ade80', scope: true
     },
     m249: {
       id: 'm249', name: 'M249 SAW (51)', slot: 'primary', price: 5200,
       dmg: 32, pellets: 1, magSize: 100, reserveMax: 200, reloadSec: 3.1,
       fireDelayMs: 78, auto: true,
-      baseSpread: 0.020, adsSpread: 0.0045, moveInacc: 0.030, jumpInacc: 0.095,
-      recoilPitch: 0.018, recoilYaw: 0.014, bloomAdd: 0.0055, maxBloom: 0.068,
-      adsFov: 52, muzzleZ: -0.66, soundClass: 'lmg', opticType: 'iron_ak', opticColor: '#4ade80', scope: false
+      baseSpread: 0.018, adsSpread: 0.0032, moveInacc: 0.026, jumpInacc: 0.085,
+      recoilPitch: 0.0140, recoilYaw: 0.0078, climbShots: 14, bloomAdd: 0.0052, maxBloom: 0.056,
+      sprayCurve: [0, 0.002, 0.005, -0.006, -0.010, 0.008, 0.012, -0.011, -0.013, 0.011, 0.013, -0.012],
+      adsFov: 52, muzzleZ: -0.66, soundClass: 'lmg', opticType: 'kobra_chevron', opticColor: '#facc15', scope: false
+    },
+    knife: {
+      id: 'knife', name: '🔪 Dao Găm Chiến Thuật', slot: 'melee', price: 0, melee: true,
+      dmg: 48, heavyDmg: 95, meleeRange: 2.5, heavyRange: 2.7,
+      pellets: 1, magSize: 1, reserveMax: 0, reloadSec: 0.5,
+      fireDelayMs: 420, heavyDelayMs: 760, auto: true,
+      baseSpread: 0, adsSpread: 0, moveInacc: 0, jumpInacc: 0,
+      recoilPitch: 0.006, recoilYaw: 0.003, bloomAdd: 0, maxBloom: 0,
+      adsFov: 70, muzzleZ: -0.3, soundClass: 'melee_blade', opticType: '', scope: false
+    },
+    axe: {
+      id: 'axe', name: '🪓 Rìu Chiến BC-Axe (CF)', slot: 'melee', price: 1200, melee: true,
+      dmg: 68, heavyDmg: 125, meleeRange: 2.8, heavyRange: 3.0,
+      pellets: 1, magSize: 1, reserveMax: 0, reloadSec: 0.5,
+      fireDelayMs: 560, heavyDelayMs: 900, auto: true,
+      baseSpread: 0, adsSpread: 0, moveInacc: 0, jumpInacc: 0,
+      recoilPitch: 0.012, recoilYaw: 0.005, bloomAdd: 0, maxBloom: 0,
+      adsFov: 70, muzzleZ: -0.35, soundClass: 'melee_axe', opticType: '', scope: false
+    },
+    katana: {
+      id: 'katana', name: '⚔️ Kiếm Katana (CF)', slot: 'melee', price: 1800, melee: true,
+      dmg: 62, heavyDmg: 118, meleeRange: 3.4, heavyRange: 3.7,
+      pellets: 1, magSize: 1, reserveMax: 0, reloadSec: 0.5,
+      fireDelayMs: 480, heavyDelayMs: 850, auto: true,
+      baseSpread: 0, adsSpread: 0, moveInacc: 0, jumpInacc: 0,
+      recoilPitch: 0.010, recoilYaw: 0.006, bloomAdd: 0, maxBloom: 0,
+      adsFov: 70, muzzleZ: -0.45, soundClass: 'melee_katana', opticType: '', scope: false
+    },
+    chicken: {
+      id: 'chicken', name: '🐔 Con Gà Cao Su (CF)', slot: 'melee', price: 900, melee: true,
+      dmg: 55, heavyDmg: 110, meleeRange: 2.6, heavyRange: 2.8,
+      pellets: 1, magSize: 1, reserveMax: 0, reloadSec: 0.5,
+      fireDelayMs: 440, heavyDelayMs: 780, auto: true,
+      baseSpread: 0, adsSpread: 0, moveInacc: 0, jumpInacc: 0,
+      recoilPitch: 0.008, recoilYaw: 0.005, bloomAdd: 0, maxBloom: 0,
+      adsFov: 70, muzzleZ: -0.35, soundClass: 'melee_chicken', opticType: '', scope: false
+    },
+    he_hand: {
+      id: 'he_hand', name: '💣 Bom Nổ (HE)', slot: 'grenade', price: 300, grenadeType: 'he',
+      dmg: 96, pellets: 1, magSize: 1, reserveMax: 0, reloadSec: 0.5,
+      fireDelayMs: 650, auto: false,
+      baseSpread: 0, adsSpread: 0, moveInacc: 0, jumpInacc: 0,
+      recoilPitch: 0, recoilYaw: 0, bloomAdd: 0, maxBloom: 0,
+      adsFov: 72, muzzleZ: -0.3, soundClass: 'grenade', opticType: '', scope: false
+    },
+    flash_hand: {
+      id: 'flash_hand', name: '⚡ Bom Choáng (Flash)', slot: 'grenade', price: 200, grenadeType: 'flash',
+      dmg: 0, pellets: 1, magSize: 1, reserveMax: 0, reloadSec: 0.5,
+      fireDelayMs: 650, auto: false,
+      baseSpread: 0, adsSpread: 0, moveInacc: 0, jumpInacc: 0,
+      recoilPitch: 0, recoilYaw: 0, bloomAdd: 0, maxBloom: 0,
+      adsFov: 72, muzzleZ: -0.3, soundClass: 'grenade', opticType: '', scope: false
     }
   };
 
@@ -221,7 +286,13 @@
     sg553:        { url: '/saltline/models/weapons/sg553.glb?v=11',        targetLen: 0.82, offsetZ: -0.10, adsY:  0,      adsZ: -0.11 },
     ssg08:        { url: '/saltline/models/weapons/ssg08.glb?v=11',        targetLen: 0.96, offsetZ: -0.12, adsY:  0,      adsZ: -0.13 },
     famas:        { url: '/saltline/models/weapons/famas.glb?v=11',        targetLen: 0.76, offsetZ: -0.09, adsY: -0.020, adsZ: -0.09 },
-    mac10:        { url: '/saltline/models/weapons/mac10.glb?v=11',        targetLen: 0.34, offsetZ: -0.15, adsY: -0.022, adsZ: -0.02 }
+    mac10:        { url: '/saltline/models/weapons/mac10.glb?v=11',        targetLen: 0.34, offsetZ: -0.15, adsY: -0.022, adsZ: -0.02 },
+    knife:        { url: '/saltline/models/weapons/knife.glb?v=1',         targetLen: 0.34, offsetX: 0.02, offsetY: -0.02, offsetZ: -0.14, rotX: 0.08, rotY: 0.18, rotZ: 0.16 },
+    axe:          { url: '/saltline/models/weapons/axe.glb?v=1',           targetLen: 0.48, offsetX: 0.03, offsetY: -0.04, offsetZ: -0.15, rotX: 0.12, rotY: -0.22, rotZ: 0.24 },
+    katana:       { url: '/saltline/models/weapons/katana.glb?v=1',        targetLen: 0.78, offsetX: 0.04, offsetY: -0.06, offsetZ: -0.18, rotX: 0.28, rotY: 0.26, rotZ: 0.44 },
+    chicken:      { url: '/saltline/models/weapons/chicken.glb?v=1',       targetLen: 0.44, offsetX: 0.03, offsetY: -0.04, offsetZ: -0.15, rotX: 0.10, rotY: -0.16, rotZ: 0.18 },
+    he_hand:      { url: '/saltline/models/weapons/he_grenade.glb?v=1',    targetLen: 0.15, offsetX: 0.01, offsetY: 0.01,  offsetZ: -0.15, rotX: 0.15, rotY: 0.35, rotZ: -0.10 },
+    flash_hand:   { url: '/saltline/models/weapons/flashbang.glb?v=1',     targetLen: 0.17, offsetX: 0.01, offsetY: 0.01,  offsetZ: -0.15, rotX: 0.15, rotY: 0.35, rotZ: -0.10 }
   };
 
   const BUY_CATEGORIES = [
@@ -260,7 +331,23 @@
       ]
     },
     { key: '5', label: '5. MACHINE GUNS', items: [{ key: '1', id: 'm249', price: 5200, label: 'M249 SAW (51 • 100 viên!)' }] },
-    { key: '8', label: '8. EQUIPMENT', items: [{ key: '2', id: 'kevlar', price: 800, label: 'Kevlar + Helmet (+100 Giáp)' }] }
+    {
+      key: '6', label: '6. CẬN CHIẾN BLENDER (CF MELEE • PHÍM [3] • [Q] ĐÂM MẠNH)',
+      items: [
+        { key: '1', id: 'knife', price: 0, label: '🔪 Dao Găm Chiến Thuật (Nhanh • [Q] Đâm mạnh)' },
+        { key: '2', id: 'axe', price: 1200, label: '🪓 Rìu Chiến BC-Axe CF ([Q] Bổ 1-hit!)' },
+        { key: '3', id: 'katana', price: 1800, label: '⚔️ Kiếm Katana CF (Tầm xa • [Q] Chém 1-hit!)' },
+        { key: '4', id: 'chicken', price: 900, label: '🐔 Con Gà Cao Su CF (Kêu quang quác • [Q] 1-hit!)' }
+      ]
+    },
+    {
+      key: '8', label: '8. EQUIPMENT & BOM',
+      items: [
+        { key: '2', id: 'kevlar', price: 800, label: 'Kevlar + Helmet (+100 Giáp)' },
+        { key: '3', id: 'flash', price: 200, label: '⚡ Bom Choáng (Flashbang • Phím [5] • Max 4)' },
+        { key: '4', id: 'he', price: 300, label: '💣 Bom Nổ (HE Grenade • Phím [4] • Max 3)' }
+      ]
+    }
   ];
 
   // Weapon runtime state
@@ -296,13 +383,303 @@
   // Custom 3D weapon viewmodel rig
   let fpWeaponRig = null;
   let origPac9Children = null;
+  let pac9HandGroups = [];
+  let pac9HoloReticle = null;
+  let customHoloReticle = null;
+  let customHoloMat = null;
+  const RETICLE_STYLE_INDEX = {
+    holo_eotech: 0,
+    kobra_chevron: 1,
+    reflex_dot: 2,
+    tritium_3dot: 3,
+    shotgun_circle: 4
+  };
+
+  function buildCustom3dHoloReticle() {
+    if (customHoloReticle || !pac9HoloReticle || !THREE) return;
+    customHoloMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uStyle: { value: 0 },
+        uColor: { value: new THREE.Color(0x22ff66) },
+        uBright: { value: 4.5 },
+        uOpacity: { value: 1.0 }
+      },
+      vertexShader: `
+        varying vec3 vView, vFwd, vRight, vUp;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vView = mv.xyz;
+          vFwd = (modelViewMatrix * vec4(0.0, 0.0, -1.0, 0.0)).xyz;
+          vRight = (modelViewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
+          vUp = (modelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        varying vec3 vView, vFwd, vRight, vUp;
+        uniform float uStyle;
+        uniform vec3 uColor;
+        uniform float uBright;
+        uniform float uOpacity;
+        void main() {
+          vec3 d = normalize(vView);
+          vec3 fw = normalize(vFwd);
+          float k = max(dot(d, fw), 1e-3);
+          vec2 a = vec2(dot(d, normalize(vRight)), dot(d, normalize(vUp))) / k;
+          float r = length(a);
+          float px = max(fwidth(r), 1e-4);
+          float ret = 0.0;
+
+          if (uStyle < 0.5) {
+            // 0: EOTech Holo (crisp ring + 4 ticks + micro center dot)
+            float dotI = 1.0 - smoothstep(0.0010, 0.0010 + px, r);
+            float ring = 1.0 - smoothstep(0.00045, 0.00045 + px, abs(r - 0.0130));
+            float tick = (1.0 - smoothstep(0.0, 0.0005 + px, min(abs(a.x), abs(a.y))))
+              * step(0.0130, r) * (1.0 - smoothstep(0.0172, 0.0182, r));
+            ret = clamp(dotI + ring * 0.85 + tick * 0.85, 0.0, 1.0);
+          } else if (uStyle < 1.5) {
+            // 1: Russian Kobra T-Chevron (^ + horizontal side bars + bottom post)
+            float chevY = abs(a.y + abs(a.x) * 1.15);
+            float chev = (1.0 - smoothstep(0.00055, 0.00055 + px, chevY)) * step(abs(a.x), 0.0075);
+            float hBar = (1.0 - smoothstep(0.00045, 0.00045 + px, abs(a.y)))
+              * step(0.0095, abs(a.x)) * (1.0 - smoothstep(0.0175, 0.0185, abs(a.x)));
+            float vPost = (1.0 - smoothstep(0.00045, 0.00045 + px, abs(a.x)))
+              * step(a.y, -0.0095) * (1.0 - smoothstep(-0.0185, -0.0175, -a.y));
+            ret = clamp(chev + hBar * 0.8 + vPost * 0.75, 0.0, 1.0);
+          } else if (uStyle < 2.5) {
+            // 2: CQB Reflex Micro-Dot + Open Brackets [ . ]
+            float dotI = 1.0 - smoothstep(0.0014, 0.0014 + px, r);
+            float bSide = (1.0 - smoothstep(0.0005, 0.0005 + px, abs(abs(a.x) - 0.0135)))
+              * (1.0 - smoothstep(0.0080, 0.0088, abs(a.y)));
+            float bCap = (1.0 - smoothstep(0.0005, 0.0005 + px, abs(abs(a.y) - 0.0082)))
+              * step(0.0102, abs(a.x)) * (1.0 - smoothstep(0.0135, 0.0142, abs(a.x)));
+            ret = clamp(dotI + (bSide + bCap) * 0.72, 0.0, 1.0);
+          } else if (uStyle < 3.5) {
+            // 3: Glowing Tritium 3-Dot Pistol Sight ( .  o  . )
+            float cDot = 1.0 - smoothstep(0.0018, 0.0018 + px, r);
+            float lDot = 1.0 - smoothstep(0.0013, 0.0013 + px, length(a - vec2(-0.0115, -0.0012)));
+            float rDot = 1.0 - smoothstep(0.0013, 0.0013 + px, length(a - vec2( 0.0115, -0.0012)));
+            ret = clamp(cDot + (lDot + rDot) * 0.8, 0.0, 1.0);
+          } else {
+            // 4: Wide Shotgun Ghost-Ring Spread Circle
+            float dotI = 1.0 - smoothstep(0.0013, 0.0013 + px, r);
+            float ring = 1.0 - smoothstep(0.0006, 0.0006 + px, abs(r - 0.0255));
+            float tick = (1.0 - smoothstep(0.0, 0.00055 + px, min(abs(a.x), abs(a.y))))
+              * step(0.0255, r) * (1.0 - smoothstep(0.0315, 0.0325, r));
+            ret = clamp(dotI * 0.9 + ring * 0.85 + tick * 0.85, 0.0, 1.0);
+          }
+
+          ret += 0.04 * exp(-r * r / 0.00003);
+          if (ret < 0.01) discard;
+          gl_FragColor = vec4(uColor * ret * uBright, clamp(ret * uOpacity, 0.0, 1.0));
+        }`
+    });
+    customHoloReticle = new THREE.Mesh(pac9HoloReticle.geometry, customHoloMat);
+    customHoloReticle.name = 'slmp_custom_3d_holo';
+    customHoloReticle.frustumCulled = false;
+    customHoloReticle.layers.set(1);
+    customHoloReticle.visible = false;
+    G.weapon.root.add(customHoloReticle);
+  }
   const fpWeaponModels = {};
   const fpWeaponLoading = new Set();
-  let fpRecoilZ = 0;
-  let fpRecoilPitch = 0;
+  // PAC-9-grade damped harmonic spring recoil (silky kick & settle instead of harsh linear snap)
+  const fpSpringZ = { x: 0, v: 0, k: 240, c: 26 };
+  const fpSpringPitch = { x: 0, v: 0, k: 210, c: 24 };
+  const fpSpringRoll = { x: 0, v: 0, k: 170, c: 19 };
+  function stepSpring(s, dt) {
+    const steps = dt > 0.012 ? Math.ceil(dt / 0.008) : 1;
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      s.v += (-s.x * s.k - s.v * s.c) * h;
+      s.x += s.v * h;
+    }
+    return s.x;
+  }
   let fpMuzzleFlash = null;
   let fpMuzzleTimer = 0;
   let gltfLoaderPromise = null;
+  const ONE_HAND_WEAPONS = new Set(['usp', 'g34', 'deagle', 'mac10', 'knife', 'axe', 'katana', 'chicken', 'he_hand', 'flash_hand']);
+  let pac9RightHandBasePos = null;
+  let pac9RightHandBaseQuat = null;
+  let _handSwingQuat = null;
+  let _handSwingEuler = null;
+  let meleeSwingT = 0;
+  let meleeSwingDur = 0.44;
+  let meleeSwingHeavy = false;
+  let meleeComboAlt = 0;
+  let meleeHitDone = false;
+  let meleeHitStopT = 0;
+  let meleeSlashArc = null;
+  let meleeSlashArcMat = null;
+  let grenadeThrowDipT = 0;
+
+  function isPac9HandGroup(ch) {
+    if (!ch || !ch.isGroup) return false;
+    let hasGunPart = false;
+    let meshCount = 0;
+    ch.traverse((o) => {
+      if (o.isMesh) {
+        meshCount++;
+        const mn = (o.material && o.material.name) || '';
+        if (/pac9_|brass/i.test(mn)) hasGunPart = true;
+      }
+    });
+    return meshCount > 0 && !hasGunPart;
+  }
+
+  // Object-space triplanar AAA PBR micro-detail shader (matches native PAC-9 quality even without UVs)
+  function applyAaaWeaponPbr(mat, kind) {
+    if (!mat || mat.userData.__aaaPbrApplied) return mat;
+    mat.userData.__aaaPbrApplied = true;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWpnKind = { value: kind };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\nvarying vec3 vWpnObjP;\nvarying vec3 vWpnObjN;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\nvWpnObjP = position;\nvWpnObjN = normalize(normal);`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+uniform float uWpnKind;
+varying vec3 vWpnObjP;
+varying vec3 vWpnObjN;
+float wpnHash(vec3 p) {
+  p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.23));
+  p *= 17.0;
+  return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float wpnNoise(vec3 x) {
+  vec3 i = floor(x);
+  vec3 f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(wpnHash(i + vec3(0,0,0)), wpnHash(i + vec3(1,0,0)), f.x),
+        mix(wpnHash(i + vec3(0,1,0)), wpnHash(i + vec3(1,1,0)), f.x), f.y),
+    mix(mix(wpnHash(i + vec3(0,0,1)), wpnHash(i + vec3(1,0,1)), f.x),
+        mix(wpnHash(i + vec3(0,1,1)), wpnHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 wp = vWpnObjP;
+  if (uWpnKind < 0.5) {
+    // Kind 0: Brushed CNC gunmetal / steel / chrome / bronze
+    float brush = wpnNoise(vec3(wp.x * 190.0, wp.y * 190.0, wp.z * 26.0));
+    float micro = wpnNoise(wp * 140.0);
+    float edge = 1.0 - abs(vWpnObjN.y);
+    diffuseColor.rgb *= (0.88 + 0.20 * brush + 0.06 * micro + 0.06 * edge);
+  } else if (uWpnKind < 1.5) {
+    // Kind 1: Bead-blasted tactical matte polymer / olive / tan
+    float grain = wpnNoise(wp * 220.0);
+    float macro = wpnNoise(wp * 32.0);
+    diffuseColor.rgb *= (0.86 + 0.18 * grain + 0.08 * macro);
+  } else if (uWpnKind < 2.5) {
+    // Kind 2: Diamond stippled rubber grip
+    float st = sin(wp.z * 320.0 + wp.y * 320.0) * sin(wp.z * 320.0 - wp.y * 320.0);
+    float gr = wpnNoise(wp * 260.0);
+    diffuseColor.rgb *= (0.82 + 0.16 * smoothstep(-0.2, 0.5, st) + 0.08 * gr);
+  } else {
+    // Kind 3: Laminated walnut wood grain (AK-47 / M3)
+    float w1 = wpnNoise(vec3(wp.x * 24.0, wp.y * 24.0, wp.z * 6.0));
+    float w2 = wpnNoise(vec3(wp.x * 95.0, wp.y * 95.0, wp.z * 18.0));
+    float ring = 0.5 + 0.5 * sin((wp.y * 55.0 + wp.x * 35.0) + w1 * 6.5);
+    float pore = smoothstep(0.35, 0.85, w2);
+    diffuseColor.rgb *= mix(0.60, 1.24, ring * 0.72 + pore * 0.28);
+  }
+}`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+{
+  vec3 wp = vWpnObjP;
+  if (uWpnKind < 0.5) {
+    float brush = wpnNoise(vec3(wp.x * 190.0, wp.y * 190.0, wp.z * 26.0));
+    roughnessFactor = clamp(roughnessFactor + (brush - 0.5) * 0.20, 0.12, 0.78);
+  } else if (uWpnKind < 1.5) {
+    float grain = wpnNoise(wp * 220.0);
+    roughnessFactor = clamp(roughnessFactor + (grain - 0.5) * 0.16, 0.35, 0.92);
+  } else if (uWpnKind < 2.5) {
+    float st = sin(wp.z * 320.0 + wp.y * 320.0) * sin(wp.z * 320.0 - wp.y * 320.0);
+    roughnessFactor = clamp(roughnessFactor + (0.5 - st) * 0.18, 0.55, 0.96);
+  } else {
+    float w1 = wpnNoise(vec3(wp.x * 24.0, wp.y * 24.0, wp.z * 6.0));
+    roughnessFactor = clamp(roughnessFactor + (w1 - 0.5) * 0.22, 0.28, 0.72);
+  }
+}`);
+    };
+    mat.customProgramCacheKey = () => `slmp-wpn-pbr-${kind}`;
+    mat.needsUpdate = true;
+    return mat;
+  }
+
+  function enhanceWeaponMeshMaterials(obj) {
+    const mName = obj.name || '';
+    const rawMats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const upgraded = rawMats.map((m) => {
+      if (!m) return m;
+      const mn = m.name || '';
+      if (/lens|glass|dot_g|rmr_g/i.test(mName) || /lens|glass/i.test(mn)) {
+        const isEmerald = /emerald|green/i.test(mn);
+        return new THREE.MeshStandardMaterial({
+          color: isEmerald ? 0x34d399 : 0x60a5fa,
+          emissive: isEmerald ? 0x064e3b : 0x0c2d5e,
+          emissiveIntensity: 0.35,
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+          roughness: 0.05,
+          metalness: 0.25,
+          envMapIntensity: 1.8,
+          side: THREE.DoubleSide
+        });
+      }
+      if (/glowgreen/i.test(mn)) {
+        m.emissive = new THREE.Color(0x22ff66);
+        m.emissiveIntensity = 3.2;
+        m.roughness = 0.15;
+        m.metalness = 0.0;
+        return m;
+      }
+      if (/glowred/i.test(mn)) {
+        m.emissive = new THREE.Color(0xff2820);
+        m.emissiveIntensity = 3.2;
+        m.roughness = 0.15;
+        m.metalness = 0.0;
+        return m;
+      }
+      if (/walnut|wood/i.test(mn)) {
+        m.roughness = 0.42;
+        m.metalness = 0.04;
+        m.envMapIntensity = 1.15;
+        return applyAaaWeaponPbr(m, 3);
+      }
+      if (/griprubber|rubber|grip/i.test(mn)) {
+        m.roughness = 0.78;
+        m.metalness = 0.04;
+        m.envMapIntensity = 0.95;
+        return applyAaaWeaponPbr(m, 2);
+      }
+      if (/steel|gunmetal|chrome|bronze|brass|metal/i.test(mn) || (m.metalness !== undefined && m.metalness >= 0.5)) {
+        m.metalness = Math.min(0.95, Math.max(0.72, m.metalness || 0.82));
+        m.roughness = Math.max(0.16, Math.min(0.46, m.roughness || 0.32));
+        m.envMapIntensity = 1.65;
+        return applyAaaWeaponPbr(m, 0);
+      }
+      if (/smokedmag|ambermag/i.test(mn)) {
+        m.transparent = true;
+        m.opacity = 0.76;
+        m.roughness = 0.22;
+        m.metalness = 0.12;
+        m.envMapIntensity = 1.35;
+        return m;
+      }
+      // Matte polymer, OliveDrab, PolymerTan, StormGrey, MatteBlack, ShellRed
+      m.roughness = Math.max(0.42, Math.min(0.76, m.roughness || 0.56));
+      m.metalness = Math.min(0.25, m.metalness || 0.08);
+      m.envMapIntensity = 1.1;
+      return applyAaaWeaponPbr(m, 1);
+    });
+    obj.material = Array.isArray(obj.material) ? upgraded : upgraded[0];
+  }
 
   // Hitmarker & FPS/Quality state
   let hitmarkerTimer = 0;
@@ -336,7 +713,13 @@
     return soloLoadout;
   }
 
+  let pac9SavedAmmo = null;
+  let localHeldGrenade = null;
+  let grenadeCharging = false;
+  let grenadeChargeT = 0;
+
   function getActiveWeaponId() {
+    if (localHeldGrenade) return localHeldGrenade;
     const me = getMyPlayer();
     return (me && me.activeWeapon) || 'pac9';
   }
@@ -372,9 +755,129 @@
     return setLayer1(g);
   }
 
+  function buildProceduralMeleeModel(id) {
+    const holder = new THREE.Group();
+    const steel = applyAaaWeaponPbr(new THREE.MeshStandardMaterial({ color: 0xdbe2ea, metalness: 0.92, roughness: 0.22, envMapIntensity: 1.7 }), 0);
+    const darkSteel = applyAaaWeaponPbr(new THREE.MeshStandardMaterial({ color: 0x262c34, metalness: 0.85, roughness: 0.35, envMapIntensity: 1.5 }), 0);
+    const grip = applyAaaWeaponPbr(new THREE.MeshStandardMaterial({ color: 0x181a1f, metalness: 0.08, roughness: 0.78, envMapIntensity: 0.9 }), 2);
+    const wood = applyAaaWeaponPbr(new THREE.MeshStandardMaterial({ color: 0x6b3a1c, metalness: 0.05, roughness: 0.45, envMapIntensity: 1.15 }), 3);
+    const gold = applyAaaWeaponPbr(new THREE.MeshStandardMaterial({ color: 0xdca83c, metalness: 0.9, roughness: 0.25, envMapIntensity: 1.7 }), 0);
+
+    if (id === 'knife') {
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.13, 10), grip);
+      handle.position.set(0, -0.02, 0.04);
+      handle.rotation.x = 0.22;
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.055, 0.018), darkSteel);
+      guard.position.set(0, 0.035, -0.01);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.032, 0.21), steel);
+      blade.position.set(0, 0.048, -0.115);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.055, 4), steel);
+      tip.scale.set(0.28, 1, 1);
+      tip.rotation.x = -Math.PI / 2;
+      tip.position.set(0, 0.048, -0.245);
+      holder.add(handle, guard, blade, tip);
+      holder.position.set(0.03, 0.01, -0.14);
+    } else if (id === 'axe') {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.019, 0.42, 10), wood);
+      shaft.position.set(0, 0.04, -0.04);
+      shaft.rotation.x = -0.35;
+      const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.0195, 0.021, 0.14, 10), grip);
+      wrap.position.set(0, -0.07, 0.01);
+      wrap.rotation.x = -0.35;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.022, 0.04, 10), gold);
+      collar.position.set(0, 0.17, -0.095);
+      collar.rotation.x = -0.35;
+      const headCore = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.075, 0.09), darkSteel);
+      headCore.position.set(0, 0.22, -0.12);
+      const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.010, 14, 1, false, -0.8, 1.6), steel);
+      edge.rotation.z = Math.PI / 2;
+      edge.position.set(0, 0.22, -0.155);
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.06, 6), darkSteel);
+      spike.rotation.x = Math.PI / 2;
+      spike.position.set(0, 0.22, -0.05);
+      holder.add(shaft, wrap, collar, headCore, edge, spike);
+      holder.position.set(0.04, -0.06, -0.14);
+    } else if (id === 'katana') {
+      const tsuka = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.015, 0.20, 10), grip);
+      tsuka.position.set(0, -0.04, 0.05);
+      tsuka.rotation.x = 0.25;
+      const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.008, 16), gold);
+      tsuba.rotation.x = Math.PI / 2 + 0.25;
+      tsuba.position.set(0, 0.045, -0.015);
+      const habaki = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.026, 0.03), gold);
+      habaki.position.set(0, 0.055, -0.038);
+      const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.0045, 0.024, 0.34), steel);
+      blade1.position.set(0, 0.085, -0.21);
+      blade1.rotation.x = 0.14;
+      const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.022, 0.28), steel);
+      blade2.position.set(0, 0.145, -0.50);
+      blade2.rotation.x = 0.22;
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.0055, 0.006, 0.60), darkSteel);
+      spine.position.set(0, 0.125, -0.34);
+      spine.rotation.x = 0.18;
+      holder.add(tsuka, tsuba, habaki, blade1, blade2, spine);
+      holder.position.set(0.05, -0.04, -0.12);
+    } else {
+      const yellow = applyAaaWeaponPbr(new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.02, roughness: 0.42, envMapIntensity: 1.0 }), 1);
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 });
+      const orange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+      const white = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
+      const black = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 });
+
+      const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.15, 8), yellow);
+      legL.position.set(-0.012, -0.05, 0.02);
+      const legR = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.15, 8), yellow);
+      legR.position.set(0.012, -0.05, 0.02);
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), yellow);
+      body.scale.set(0.88, 1.35, 0.92);
+      body.position.set(0, 0.065, -0.02);
+      body.rotation.x = -0.35;
+      const wingL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), yellow);
+      wingL.scale.set(0.45, 1.4, 0.8);
+      wingL.position.set(-0.048, 0.065, -0.02);
+      const wingR = wingL.clone();
+      wingR.position.x = 0.048;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.16, 10), yellow);
+      neck.position.set(0, 0.18, -0.075);
+      neck.rotation.x = -0.35;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), yellow);
+      head.position.set(0, 0.265, -0.11);
+      const comb = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.026, 0.042), redMat);
+      comb.position.set(0, 0.302, -0.105);
+      const beakTop = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.048, 6), orange);
+      beakTop.rotation.x = -Math.PI / 2 - 0.25;
+      beakTop.position.set(0, 0.268, -0.155);
+      const beakBot = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.042, 6), orange);
+      beakBot.rotation.x = -Math.PI / 2 + 0.35;
+      beakBot.position.set(0, 0.246, -0.15);
+      const wattle = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), redMat);
+      wattle.position.set(0, 0.232, -0.13);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.010, 8, 8), white);
+      eyeL.position.set(-0.024, 0.278, -0.132);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.024;
+      const pupL = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 6, 6), black);
+      pupL.position.set(-0.026, 0.278, -0.140);
+      const pupR = pupL.clone(); pupR.position.x = 0.026;
+
+      holder.add(legL, legR, body, wingL, wingR, neck, head, comb, beakTop, beakBot, wattle, eyeL, eyeR, pupL, pupR);
+      holder.position.set(0.04, -0.05, -0.14);
+    }
+
+    holder.traverse((o) => {
+      if (o.isMesh) {
+        o.frustumCulled = false;
+        o.castShadow = false;
+        o.receiveShadow = true;
+      }
+    });
+    setLayer1(holder);
+    return holder;
+  }
+
   function ensureWeaponModelLoaded(id) {
+    if (!fpWeaponRig || !id || id === 'pac9') return;
     const cfg = WEAPON_GLB_FILES[id];
-    if (!cfg || !fpWeaponRig) return;
+    if (!cfg) return;
     if (fpWeaponModels[id] && fpWeaponModels[id].userData.isGlb) return;
     if (fpWeaponLoading.has(id)) return;
     fpWeaponLoading.add(id);
@@ -402,34 +905,23 @@
             const scale = cfg.targetLen / maxDim;
             model.scale.setScalar(scale);
             // Local Y=0 in Blender export IS the exact sight/optic centerline!
-            // Shift to mi.sightY (0.069) so every weapon aligns dead-center with Saltline ADS.
-            model.position.set(0, 0.069, cfg.offsetZ || -0.10);
+            // Shift to mi.sightY (0.069) (or melee offsetX/Y/Z) so every weapon aligns cleanly.
+            model.position.set(
+              cfg.offsetX || 0,
+              cfg.offsetY !== undefined ? cfg.offsetY : 0.069,
+              cfg.offsetZ || -0.10
+            );
+            if (cfg.rotX || cfg.rotY || cfg.rotZ) {
+              model.rotation.set(cfg.rotX || 0, cfg.rotY || 0, cfg.rotZ || 0);
+            }
             model.updateMatrixWorld(true);
 
             model.traverse((obj) => {
               if (obj.isMesh) {
                 obj.frustumCulled = false;
                 obj.castShadow = false;
-                obj.receiveShadow = false;
-                const mName = obj.name || '';
-                const matObj = obj.material;
-                const matName = Array.isArray(matObj)
-                  ? matObj.map((m) => (m && m.name) || '').join(' ')
-                  : ((matObj && matObj.name) || '');
-                if (/lens|glass|dot_g|rmr_g/i.test(mName) || /lens|glass/i.test(matName)) {
-                  if (!sharedLensGlassMat) {
-                    sharedLensGlassMat = new THREE.MeshStandardMaterial({
-                      color: 0x93c5fd,
-                      transparent: true,
-                      opacity: 0.07,
-                      depthWrite: false,
-                      roughness: 0.05,
-                      metalness: 0.0,
-                      side: THREE.DoubleSide
-                    });
-                  }
-                  obj.material = sharedLensGlassMat;
-                }
+                obj.receiveShadow = true;
+                enhanceWeaponMeshMaterials(obj);
               }
             });
 
@@ -455,6 +947,15 @@
   function buildWeaponRigContainer() {
     if (fpWeaponRig || !G || !G.weapon || !G.weapon.root) return;
     origPac9Children = G.weapon.root.children.slice();
+    pac9HandGroups = origPac9Children.filter(isPac9HandGroup);
+    if (pac9HandGroups[0]) {
+      pac9RightHandBasePos = pac9HandGroups[0].position.clone();
+      pac9RightHandBaseQuat = pac9HandGroups[0].quaternion.clone();
+      _handSwingQuat = new THREE.Quaternion();
+      _handSwingEuler = new THREE.Euler();
+    }
+    pac9HoloReticle = origPac9Children.find((ch) => ch && ch.isMesh && ch.material && ch.material.isShaderMaterial) || null;
+    buildCustom3dHoloReticle();
 
     fpWeaponRig = new THREE.Group();
     fpWeaponRig.name = 'blender_weapon_rig';
@@ -472,13 +973,47 @@
     setLayer1(fpWeaponRig);
     fpWeaponRig.visible = false;
     G.weapon.root.add(fpWeaponRig);
+
+    // 3D Glowing Crescent Slash Arc VFX (attached to camera view layer 1)
+    const arcGeo = new THREE.RingGeometry(0.16, 0.25, 24, 1, -Math.PI * 0.42, Math.PI * 0.84);
+    meleeSlashArcMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    meleeSlashArc = new THREE.Mesh(arcGeo, meleeSlashArcMat);
+    meleeSlashArc.position.set(0, -0.02, -0.44);
+    meleeSlashArc.frustumCulled = false;
+    meleeSlashArc.layers.set(1);
+    meleeSlashArc.visible = false;
+    G.camera.add(meleeSlashArc);
   }
 
   function mirrorAmmoToNativeHud(wId) {
-    if (!G || !G.weapon || wId === 'pac9') return;
-    const st = weaponAmmo[wId];
+    if (!G || !G.weapon) return;
+    if (wId === 'pac9') {
+      if (pac9SavedAmmo) {
+        G.weapon.ammo = pac9SavedAmmo.ammo;
+        G.weapon.magSize = pac9SavedAmmo.magSize;
+        G.weapon.reserve = pac9SavedAmmo.reserve;
+        pac9SavedAmmo = null;
+      }
+      return;
+    }
     const w = WEAPONS[wId];
-    if (!st || !w) return;
+    if (!w || w.melee || w.grenadeType) return;
+    const st = weaponAmmo[wId];
+    if (!st) return;
+    if (!pac9SavedAmmo) {
+      pac9SavedAmmo = {
+        ammo: G.weapon.ammo ?? 30,
+        magSize: G.weapon.magSize ?? 30,
+        reserve: G.weapon.reserve ?? 150
+      };
+    }
     G.weapon.ammo = st.ammo;
     G.weapon.magSize = w.magSize;
     G.weapon.reserve = st.reserve;
@@ -506,15 +1041,42 @@
     }
     currentRigWeaponId = sig;
 
-    if (!useNativePac9) {
+    if (useNativePac9) {
+      mirrorAmmoToNativeHud('pac9');
+    } else {
       ensureWeaponModelLoaded(wId);
       mirrorAmmoToNativeHud(wId);
       if (fpMuzzleFlash) fpMuzzleFlash.position.set(0.02, 0.005, wDef.muzzleZ || -0.52);
     }
 
     if (origPac9Children) {
+      const showHands = !awpScoped && !hideForAds && alive;
+      const isOneHand = ONE_HAND_WEAPONS.has(wId);
+      const adsNow = Boolean(G.player && (G.player.ads || 0) > 0.25);
+      const styleIdx = RETICLE_STYLE_INDEX[wDef.opticType];
+      const useCustom3dHolo = !useNativePac9 && showHands && adsNow && styleIdx !== undefined;
       for (const ch of origPac9Children) {
-        ch.visible = useNativePac9 && !awpScoped;
+        if (useNativePac9) {
+          ch.visible = !awpScoped;
+        } else if (ch === pac9HoloReticle) {
+          ch.visible = false;
+        } else {
+          const handIdx = pac9HandGroups.indexOf(ch);
+          if (handIdx === 0) {
+            ch.visible = showHands;
+          } else if (handIdx === 1) {
+            ch.visible = showHands && !isOneHand;
+          } else {
+            ch.visible = false;
+          }
+        }
+      }
+      if (customHoloReticle && customHoloMat) {
+        customHoloReticle.visible = useCustom3dHolo;
+        if (useCustom3dHolo) {
+          customHoloMat.uniforms.uStyle.value = styleIdx;
+          customHoloMat.uniforms.uColor.value.set(wDef.opticColor || '#22ff66');
+        }
       }
     }
     if (fpWeaponRig) {
@@ -841,14 +1403,123 @@
     return _scMuzzle;
   }
 
+  function playMeleeSound(soundClass, heavy, hitSomething) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (soundClass === 'melee_chicken') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sawtooth';
+      const baseF = heavy ? 520 : 660;
+      osc.frequency.setValueAtTime(baseF, now);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 1.75, now + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(baseF * 0.62, now + (heavy ? 0.34 : 0.22));
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1350, now);
+      bp.Q.value = 3.2;
+      g.gain.setValueAtTime(hitSomething ? 0.34 : 0.22, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.36 : 0.24));
+      osc.connect(bp).connect(g).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + (heavy ? 0.38 : 0.26));
+      return;
+    }
+    if (sharedNoiseBuf) {
+      const n = ctx.createBufferSource();
+      n.buffer = sharedNoiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      const f0 = soundClass === 'melee_katana' ? 1900 : soundClass === 'melee_axe' ? 520 : 1200;
+      bp.frequency.setValueAtTime(f0, now);
+      bp.frequency.exponentialRampToValueAtTime(f0 * 0.35, now + (heavy ? 0.22 : 0.14));
+      bp.Q.value = 1.4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(heavy ? 0.32 : 0.20, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.24 : 0.16));
+      n.connect(bp).connect(g).connect(ctx.destination);
+      n.start(now);
+      n.stop(now + 0.26);
+    }
+    if (hitSomething) {
+      playMechanicalClick(soundClass === 'melee_axe' ? 280 : 540, 0.07, 0.26);
+    }
+  }
+
+  function resolveMeleeHit(w, heavy) {
+    if (!w || !G || !G.player || !G.camera) return;
+    const range = heavy ? (w.heavyRange || 2.9) : (w.meleeRange || 2.5);
+    const dmg = heavy ? (w.heavyDmg || 110) : (w.dmg || 55);
+    _scOrigin.copy(G.player.eye || G.camera.position);
+
+    let hitEnemy = false;
+    let hitHead = false;
+    let hitAny = false;
+    const angles = [0, -0.10, 0.10, -0.05, 0.05];
+    for (const ang of angles) {
+      _scDir.copy(G.player.forward).normalize();
+      if (ang !== 0) {
+        _scSpread.set(Math.sin(ang), 0, 0).applyQuaternion(G.camera.quaternion);
+        _scDir.add(_scSpread).normalize();
+      }
+      const res = originalPlayerShot ? originalPlayerShot(_scOrigin, _scDir, { damage: dmg, range }) : null;
+      if (res && res.point) {
+        hitAny = true;
+        if (res.enemy) {
+          hitEnemy = true;
+          if (res.part === 'weak') hitHead = true;
+          break;
+        }
+      }
+    }
+
+    if (hitEnemy) {
+      showHitmarker(hitHead);
+      meleeHitStopT = heavy ? 0.055 : 0.032; // Visceral hitstop freeze on impact!
+    }
+    if (G.player.addShake) G.player.addShake(hitEnemy ? (heavy ? 0.22 : 0.12) : (heavy ? 0.09 : 0.04));
+    playMeleeSound(w.soundClass, heavy, hitAny || hitEnemy);
+  }
+
+  function performMeleeAttack(heavy = false) {
+    const wId = getActiveWeaponId();
+    const w = WEAPONS[wId];
+    if (!w || !w.melee || !G || !G.player || !G.camera) return;
+    const now = performance.now();
+    const cd = heavy ? (w.heavyDelayMs || 820) : (w.fireDelayMs || 440);
+    if (now - lastCustomShotAt < cd) return;
+    lastCustomShotAt = now;
+
+    meleeSwingHeavy = heavy;
+    meleeSwingDur = heavy ? (w.id === 'axe' ? 0.66 : 0.58) : (w.id === 'axe' ? 0.46 : 0.38);
+    meleeSwingT = meleeSwingDur;
+    meleeHitDone = false;
+    meleeComboAlt = heavy ? 0 : (1 - meleeComboAlt);
+
+    // Subtle wind-up sound
+    playMechanicalClick(w.soundClass === 'melee_chicken' ? 880 : 380, 0.03, 0.08);
+  }
+
   function fireCustomWeapon() {
     const wId = getActiveWeaponId();
     const w = WEAPONS[wId];
+    if (w && w.grenadeType) {
+      throwGrenade(w.grenadeType, false);
+      return;
+    }
+    if (w && w.melee) {
+      performMeleeAttack(false);
+      return;
+    }
     const st = weaponAmmo[wId];
     if (!w || !st || !G || !G.player || !G.camera) return;
 
     const now = performance.now();
-    if (now - lastCustomShotAt < w.fireDelayMs) return;
+    const adsPre = G.player.ads > 0.35 || awpZoomStage > 0;
+    // Authentic CS 1.6 behavior: scoped rifles (AUG / SG 553) fire slower & punchier when zoomed in ACOG
+    const effDelayMs = (adsPre && w.opticType === 'acog') ? Math.round(w.fireDelayMs * 1.42) : w.fireDelayMs;
+    if (now - lastCustomShotAt < effDelayMs) return;
     if (customReloadT >= 0 || customEquipT > 0.06) return;
 
     if (st.ammo <= 0) {
@@ -874,21 +1545,31 @@
     const totalSpread = baseSp + moveSp + jumpSp + customBloom;
 
     // CS-style spray curve yaw kick + vertical climb
+    // CS-style spray curve yaw kick + post-climb vertical taper (same physics as PAC-9 & CS2)
+    const climbLimit = w.climbShots || 8;
+    const climbTaper = customBurst <= climbLimit ? 1.0 : 0.36;
     const sprayIdx = Math.min(customBurst, (w.sprayCurve ? w.sprayCurve.length - 1 : 0));
     const sprayYaw = w.sprayCurve ? w.sprayCurve[sprayIdx] : (Math.random() - 0.5) * w.recoilYaw * 2;
     customBurst++;
     customBloom = Math.min(w.maxBloom, customBloom + w.bloomAdd);
 
     if (G.player.addRecoil) {
-      const adsMul = ads ? 0.62 : 1.0;
-      G.player.addRecoil(w.recoilPitch * adsMul, sprayYaw * 0.45 * adsMul);
+      const adsMul = ads ? (w.opticType === 'acog' ? 0.85 : 0.58) : 0.95;
+      const jitter = 0.88 + Math.random() * 0.24;
+      G.player.addRecoil(w.recoilPitch * climbTaper * adsMul * jitter, sprayYaw * adsMul);
+    }
+    if (G.player.addShake) {
+      const shakeAmt = Math.min(0.14, 0.03 + w.recoilPitch * 2.2) * (ads ? 0.6 : 1.0);
+      G.player.addShake(shakeAmt);
     }
 
-    // Visual recoil & muzzle flash
-    fpRecoilZ = Math.min(0.15, fpRecoilZ + 0.055 + w.recoilPitch * 0.9);
-    fpRecoilPitch = Math.min(0.24, fpRecoilPitch + 0.04 + w.recoilPitch * 1.45);
-    fpMuzzleTimer = w.soundClass === 'sniper' ? 0.08 : 0.05;
-    chBloom = Math.min(20, chBloom + 5 + w.recoilPitch * 110);
+    // PAC-9-grade damped spring recoil impulse scaled proportionally to weapon caliber
+    const visAds = ads ? 0.54 : 1.0;
+    fpSpringZ.v += (0.36 + w.recoilPitch * 14.0) * visAds;
+    fpSpringPitch.v += (0.32 + w.recoilPitch * 18.0) * visAds;
+    fpSpringRoll.v += ((Math.random() < 0.5 ? -1 : 1) * (0.12 + w.recoilYaw * 12.0)) * visAds;
+    fpMuzzleTimer = w.soundClass === 'sniper' ? 0.075 : 0.045;
+    chBloom = Math.min(18, chBloom + 3.5 + w.recoilPitch * 160);
 
     const muzzlePos = getWorldMuzzlePos(w);
     _scOrigin.copy(G.player.eye || G.camera.position);
@@ -1008,28 +1689,68 @@
       customBurst = 0;
     }
 
-    // 2-stage AWP / SSG08 zoom (right-click cycles 4x -> 8x -> hip; hold Q keeps scoped)
     const adsHeld = rawAdsHeld;
-    if (w.scope && adsHeld && !prevAdsHeld && customReloadT < 0 && customBoltT <= 0.15) {
+    if (w.grenadeType) {
+      if (adsHeld && !prevAdsHeld) {
+        throwGrenade(w.grenadeType, true); // Right-click = short underhand lob!
+      }
+    } else if (w.melee) {
+      if (adsHeld && !prevAdsHeld) {
+        performMeleeAttack(true);
+      }
+    } else if (w.scope && adsHeld && !prevAdsHeld && customReloadT < 0 && customBoltT <= 0.15) {
       awpZoomStage = (awpZoomStage + 1) % 3;
       qAdsToggle = awpZoomStage > 0;
       playMechanicalClick(980, 0.03, 0.1);
     }
     prevAdsHeld = adsHeld;
 
-    // Fire trigger (semi vs auto)
+    // Fire trigger (grenade hold-to-charge vs semi vs auto)
     const fireHeld = Boolean(G.input.fire);
     const justPressed = fireHeld && !prevFireHeld;
     prevFireHeld = fireHeld;
     if (!fireHeld) dryClickLocked = false;
-    if ((w.auto ? fireHeld : justPressed) && !G.player.sprinting) {
+
+    if (w.grenadeType) {
+      if (fireHeld) {
+        if (!grenadeCharging) {
+          grenadeCharging = true;
+          grenadeChargeT = 0;
+          playMechanicalClick(1150, 0.03, 0.10); // Pin pull click!
+        }
+        grenadeChargeT = Math.min(0.85, grenadeChargeT + dt);
+        if (reloadBarEl && reloadFillEl) {
+          const pct = Math.round((grenadeChargeT / 0.85) * 100);
+          reloadBarEl.classList.remove('slmp-hidden');
+          reloadFillEl.style.width = `${Math.max(12, pct)}%`;
+        }
+      } else if (grenadeCharging) {
+        const power = Math.min(1, grenadeChargeT / 0.85);
+        const speed = 7.0 + power * 13.0; // Tap = near (7m/s), hold = far (20m/s)!
+        grenadeCharging = false;
+        grenadeChargeT = 0;
+        if (reloadBarEl) reloadBarEl.classList.add('slmp-hidden');
+        throwGrenade(w.grenadeType, speed);
+      }
+    } else if ((w.auto ? fireHeld : justPressed) && !G.player.sprinting) {
       fireCustomWeapon();
     }
 
-    // Animate rig (recoil + equip raise + reload tilt + bolt/pump dip + muzzle flash)
+    // Always step recoil springs (so ACOG scope recoil kick animates even when hideModelInAds is true)
+    const recZ = Math.max(-0.015, Math.min(0.055, stepSpring(fpSpringZ, dt)));
+    const recPitch = Math.max(-0.03, Math.min(0.095, stepSpring(fpSpringPitch, dt)));
+    const recRoll = Math.max(-0.05, Math.min(0.05, stepSpring(fpSpringRoll, dt)));
+
+    if (opticEl && opticEl.classList.contains('is-acog') && !opticEl.classList.contains('slmp-hidden')) {
+      const kickPx = -(recPitch * 190);
+      const kickScale = 1 + recZ * 1.4;
+      opticEl.style.transform = `translate(-50%, calc(-50% + ${kickPx.toFixed(1)}px)) scale(${kickScale.toFixed(3)})`;
+    } else if (opticEl && opticEl.style.transform) {
+      opticEl.style.transform = '';
+    }
+
+    // Animate rig (PAC-9 damped spring recoil + equip raise + reload tilt + bolt/pump dip + muzzle flash)
     if (fpWeaponRig && fpWeaponRig.visible) {
-      fpRecoilZ = Math.max(0, fpRecoilZ - dt * 0.95);
-      fpRecoilPitch = Math.max(0, fpRecoilPitch - dt * 1.55);
       if (fpMuzzleTimer > 0) fpMuzzleTimer = Math.max(0, fpMuzzleTimer - dt);
       if (fpMuzzleFlash) {
         fpMuzzleFlash.visible = fpMuzzleTimer > 0;
@@ -1045,16 +1766,143 @@
       const adsOffY = (gCfg && gCfg.adsY) || 0;
       const adsOffZ = (gCfg && gCfg.adsZ) || 0;
 
-      fpWeaponRig.position.set(
-        relFrac * -0.04,
-        -eqDrop * 0.16 - relFrac * 0.11 - boltDip * 0.035 + adsOffY * adsF,
-        fpRecoilZ + adsOffZ * adsF
-      );
-      fpWeaponRig.rotation.set(
-        fpRecoilPitch - eqDrop * 0.42 - relFrac * 0.45 + boltDip * 0.18,
-        relFrac * 0.28,
-        relFrac * -0.35 + boltDip * 0.14
-      );
+      // Keep weapon-specific 3D parallax reticle synced live with ADS transition
+      if (customHoloReticle && customHoloMat && wId !== 'pac9') {
+        const styleIdx = RETICLE_STYLE_INDEX[w.opticType];
+        const show3d = Boolean(G.player.alive && !awpScoped && styleIdx !== undefined && adsF > 0.25);
+        customHoloReticle.visible = show3d;
+        if (show3d) {
+          customHoloMat.uniforms.uStyle.value = styleIdx;
+          customHoloMat.uniforms.uColor.value.set(w.opticColor || '#22ff66');
+          customHoloMat.uniforms.uOpacity.value = Math.min(1, (adsF - 0.22) * 2.2);
+        }
+      }
+
+      // 4-Phase AAA CrossFire Melee Animation (Wind-up -> Fast Whip Strike -> Hitstop -> Follow-Through -> Recovery)
+      let swX = 0, swY = 0, swZ = 0, swRotX = 0, swRotY = 0, swRotZ = 0;
+      if (w.melee && meleeSwingT > 0) {
+        if (meleeHitStopT > 0) {
+          meleeHitStopT = Math.max(0, meleeHitStopT - dt);
+        } else {
+          meleeSwingT = Math.max(0, meleeSwingT - dt);
+        }
+        const p = 1 - (meleeSwingT / Math.max(0.01, meleeSwingDur)); // 0 -> 1
+
+        // Trigger authoritative hit check at the exact apex of the active whip slash (p >= 0.27)
+        if (!meleeHitDone && p >= 0.27) {
+          meleeHitDone = true;
+          resolveMeleeHit(w, meleeSwingHeavy);
+        }
+
+        // Smoothstep & ease helpers
+        const easeOut = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+        const easeInOut = (t) => { const c = Math.min(1, Math.max(0, t)); return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2; };
+
+        let kWind = 0, kStrike = 0;
+        if (p < 0.22) {
+          kWind = easeOut(p / 0.22);
+        } else if (p < 0.36) {
+          const s = easeInOut((p - 0.22) / 0.14);
+          kWind = 1 - s;
+          kStrike = s;
+        } else if (p < 0.55) {
+          kStrike = 1 - 0.18 * ((p - 0.36) / 0.19);
+        } else {
+          kStrike = 0.82 * (1 - easeOut((p - 0.55) / 0.45));
+        }
+
+        const dir = meleeComboAlt ? -1 : 1;
+        if (meleeSwingHeavy) {
+          if (w.id === 'axe' || w.id === 'chicken') {
+            // Iconic CF BC-Axe / Chicken: raise high over right shoulder -> crushing vertical CHOP straight down!
+            swX = kWind * 0.04 - kStrike * 0.06;
+            swY = kWind * 0.16 - kStrike * 0.18;
+            swZ = kWind * 0.06 - kStrike * 0.22;
+            swRotX = kWind * 0.68 - kStrike * 1.10;
+            swRotY = kWind * -0.10 + kStrike * 0.14;
+            swRotZ = kWind * -0.14 + kStrike * 0.08;
+          } else if (w.id === 'katana') {
+            // Iconic CF Katana: pull right -> crisp horizontal sweep straight across center!
+            swX = kWind * 0.14 - kStrike * 0.28;
+            swY = kWind * -0.02 + kStrike * 0.02;
+            swZ = kWind * 0.08 - kStrike * 0.20;
+            swRotX = kWind * 0.15 - kStrike * 0.30;
+            swRotY = kWind * -0.60 + kStrike * 1.15;
+            swRotZ = kWind * -0.35 + kStrike * 0.72;
+          } else {
+            // Knife heavy: pull back -> fast forward lunge stab!
+            swX = kWind * 0.04 - kStrike * 0.07;
+            swY = kWind * -0.03 + kStrike * 0.01;
+            swZ = kWind * 0.10 - kStrike * 0.26;
+            swRotX = kWind * 0.22 - kStrike * 0.45;
+            swRotY = kStrike * 0.24;
+            swRotZ = kWind * -0.20 + kStrike * 0.52;
+          }
+        } else {
+          // Light attacks: tight, snappy alternating CF slash
+          swX = dir * (kWind * 0.09 - kStrike * 0.20);
+          swY = kWind * 0.06 - kStrike * 0.08;
+          swZ = kWind * 0.04 - kStrike * 0.15;
+          swRotX = kWind * 0.24 - kStrike * 0.46;
+          swRotY = dir * (kWind * -0.42 + kStrike * 0.85);
+          swRotZ = dir * (kWind * -0.28 + kStrike * 0.58);
+        }
+
+        // Update 3D glowing crescent slash arc during active strike window (p: 0.21 -> 0.44)
+        if (meleeSlashArc && meleeSlashArcMat) {
+          if (p >= 0.21 && p <= 0.46) {
+            const ap = (p - 0.21) / 0.25;
+            meleeSlashArc.visible = true;
+            const colHex = w.id === 'katana' ? 0x38bdf8 : w.id === 'axe' ? 0xfb923c : w.id === 'chicken' ? 0xfacc15 : 0xe2e8f0;
+            meleeSlashArcMat.color.setHex(colHex);
+            meleeSlashArcMat.opacity = Math.sin(ap * Math.PI) * (meleeSwingHeavy ? 0.85 : 0.62);
+            const sc = (meleeSwingHeavy ? 1.32 : 1.0) * (0.85 + ap * 0.35);
+            meleeSlashArc.scale.set(sc, sc, 1);
+            if (meleeSwingHeavy && (w.id === 'axe' || w.id === 'chicken')) {
+              // Vertical overhead chop arc
+              meleeSlashArc.rotation.set(0.2, 0.35, -Math.PI * 0.5 + (ap - 0.5) * 0.9);
+            } else {
+              // Sweeping diagonal slash arc
+              meleeSlashArc.rotation.set(0.15, 0, (dir > 0 ? 0.45 : -2.65) + dir * (ap - 0.5) * 1.4);
+            }
+          } else {
+            meleeSlashArc.visible = false;
+          }
+        }
+      } else if (meleeSlashArc && meleeSlashArc.visible) {
+        meleeSlashArc.visible = false;
+      }
+
+      if (grenadeThrowDipT > 0) grenadeThrowDipT = Math.max(0, grenadeThrowDipT - dt);
+      const grDip = grenadeThrowDipT > 0 ? Math.sin((grenadeThrowDipT / 0.34) * Math.PI) : 0;
+      const grPull = (w.grenadeType && grenadeCharging) ? Math.min(1, grenadeChargeT / 0.85) : 0;
+
+      const rigPosX = relFrac * -0.04 + swX + grPull * 0.04;
+      const rigPosY = -eqDrop * 0.16 - relFrac * 0.11 - boltDip * 0.035 + adsOffY * adsF + swY - grDip * 0.16 + grPull * 0.07;
+      const rigPosZ = recZ + adsOffZ * adsF + swZ + grDip * 0.08 + grPull * 0.12;
+      const rigRotX = recPitch - eqDrop * 0.42 - relFrac * 0.45 + boltDip * 0.18 + swRotX - grDip * 0.5 + grPull * 0.38;
+      const rigRotY = relFrac * 0.28 + swRotY;
+      const rigRotZ = recRoll + relFrac * -0.35 + boltDip * 0.14 + swRotZ;
+
+      fpWeaponRig.position.set(rigPosX, rigPosY, rigPosZ);
+      fpWeaponRig.rotation.set(rigRotX, rigRotY, rigRotZ);
+
+      // Sync the right gloved FPS hand with the exact melee swing / grenade throw transform so the hand NEVER detaches!
+      if (pac9HandGroups[0] && pac9RightHandBasePos && pac9RightHandBaseQuat) {
+        if (w.melee || w.grenadeType) {
+          pac9HandGroups[0].position.set(
+            pac9RightHandBasePos.x + swX + grPull * 0.04,
+            pac9RightHandBasePos.y + swY - eqDrop * 0.16 - grDip * 0.16 + grPull * 0.07,
+            pac9RightHandBasePos.z + swZ + grDip * 0.08 + grPull * 0.12
+          );
+          _handSwingEuler.set(swRotX - eqDrop * 0.42 - grDip * 0.5 + grPull * 0.38, swRotY, swRotZ);
+          _handSwingQuat.setFromEuler(_handSwingEuler);
+          pac9HandGroups[0].quaternion.copy(_handSwingQuat).multiply(pac9RightHandBaseQuat);
+        } else {
+          pac9HandGroups[0].position.copy(pac9RightHandBasePos);
+          pac9HandGroups[0].quaternion.copy(pac9RightHandBaseQuat);
+        }
+      }
     }
   }
 
@@ -1791,12 +2639,25 @@
         if (mpActive && (screen === 'dead' || screen === 'win')) {
           return origMenusShow('none');
         }
+        if (screen === 'paused') syncPauseMenuButtons();
         return origMenusShow(screen);
       };
+      syncPauseMenuButtons();
     }
 
     if (!animHookInstalled) {
       animHookInstalled = true;
+      // Calibrate native PAC-9 (41) recoil to realistic 5.56 carbine level (between M4A1-S and AK-47)
+      if (G.player && typeof G.player.addRecoil === 'function' && !G.player.__slmpRecoilHooked) {
+        G.player.__slmpRecoilHooked = true;
+        const origAddRecoil = G.player.addRecoil.bind(G.player);
+        G.player.addRecoil = (pitch = 0, yaw = 0) => {
+          if (getActiveWeaponId() === 'pac9') {
+            return origAddRecoil(pitch * 1.28, yaw * 1.25);
+          }
+          return origAddRecoil(pitch, yaw);
+        };
+      }
       // Hook G.input.update so Q-toggle ADS drives Saltline's native ADS animation smoothly!
       if (G.input && typeof G.input.update === 'function') {
         const origInputUpdate = G.input.update.bind(G.input);
@@ -1806,7 +2667,7 @@
           origInputUpdate(dt);
           rawAdsHeld = Boolean(G.input.ads);
           const w = getActiveWeaponDef();
-          if (w && w.scope && awpZoomStage === 0) {
+          if (w && (w.melee || w.grenadeType || (w.scope && awpZoomStage === 0))) {
             G.input.ads = false;
           } else if (qAdsToggle && G.player && G.player.alive && !buyMenuOpen && customReloadT < 0) {
             G.input.ads = true;
@@ -1852,6 +2713,7 @@
         updateAwpScope();
         syncActiveWeaponViewmodel();
         stepCustomWeapon(safeDt);
+        updateGrenades(safeDt);
         updateWeaponOptic();
         updateCrosshair(safeDt);
         const out = origFrame(dt);
@@ -1980,9 +2842,13 @@
     if (!opticEl || !G || !G.player) return;
     const w = getActiveWeaponDef();
     const adsVal = G.player.ads || 0;
+    // Non-ACOG, non-sniper weapons now use PAC-9's native 3D parallax holographic reticle!
+    // Only show the 2D ACOG scope overlay for AUG & SG553 (when pac9HoloReticle exists).
+    const use2dOptic = pac9HoloReticle
+      ? w.opticType === 'acog'
+      : (w.opticType && w.opticType !== 'native' && w.opticType !== 'sniper');
     const show = Boolean(
-      G.player.alive && !awpScoped && !buyMenuOpen &&
-      adsVal > 0.42 && w.opticType && w.opticType !== 'native' && w.opticType !== 'sniper'
+      G.player.alive && !awpScoped && !buyMenuOpen && adsVal > 0.42 && use2dOptic
     );
     opticEl.classList.toggle('slmp-hidden', !show);
     if (!show) {
@@ -2176,9 +3042,10 @@
       if (G.input && G.input.requestLock) G.input.requestLock();
     });
 
-    socket.on('sl:tick', ({ timeLeft, scores }) => {
+    socket.on('sl:tick', ({ timeLeft, round, scores }) => {
       if (!currentRoom) return;
       currentRoom.timeLeft = timeLeft;
+      if (round !== undefined) currentRoom.round = round;
       currentRoom.scores = scores;
       updateHudBar();
     });
@@ -2227,7 +3094,7 @@
 
     socket.on('sl:p_killed', (ev) => {
       if (!mpActive) return;
-      const wName = (WEAPONS[ev.weapon] && WEAPONS[ev.weapon].name) || 'PAC-9';
+      const wName = ev.weapon === 'he' ? '💣 HE Grenade' : ((WEAPONS[ev.weapon] && WEAPONS[ev.weapon].name) || 'PAC-9');
       const victimEntry = remotePlayers.get(ev.victimId);
       if (victimEntry) {
         victimEntry.alive = false;
@@ -2289,6 +3156,82 @@
       }
     });
 
+    socket.on('sl:round_end', ({ round, winnerLabel, scores, nextRoundIn, room }) => {
+      if (!mpActive) return;
+      if (room) currentRoom = room;
+      if (scores && currentRoom) currentRoom.scores = scores;
+      closeBuyMenu();
+      updateHudBar(true);
+      showRoundEndBanner(round, winnerLabel, nextRoundIn || 4);
+    });
+
+    socket.on('sl:round_start', ({ round, timeLeft, scores, room }) => {
+      if (!mpActive) return;
+      if (room) currentRoom = room;
+      if (currentRoom) {
+        currentRoom.round = round;
+        currentRoom.timeLeft = timeLeft;
+        if (scores) currentRoom.scores = scores;
+      }
+
+      clearLocalDeathCam();
+      hideRespawnBanner();
+      closeBuyMenu();
+      resetAllWeaponAmmo();
+      customReloadT = -1;
+      awpZoomStage = 0;
+      qAdsToggle = false;
+      if (origMenusShow) origMenusShow('none');
+
+      const me = getMyPlayer();
+      const mySide = (me && me.spawnSide) || (me && me.team === 'red' ? 'red' : 'blue');
+      const mySp = getSpawnForPlayer(mySide, me ? me.spawnIdx : 0);
+
+      G.game.start({ skipIntro: true, quick: true });
+      G.enemies.clear();
+      G.player.reset(mySp);
+      if (G.weapon && G.weapon.reset) G.weapon.reset();
+      syncActiveWeaponViewmodel(true);
+
+      // Respawn all remote players at their round spawns
+      if (currentRoom && Array.isArray(currentRoom.players)) {
+        for (const p of currentRoom.players) {
+          if (p.id === myPlayerId) continue;
+          const entry = remotePlayers.get(p.id);
+          if (!entry) continue;
+          const side = p.spawnSide === 'red' ? 'red' : 'blue';
+          const sp = getSpawnForPlayer(side, p.spawnIdx);
+          entry.alive = true;
+          entry.dying = false;
+          entry.deathT = 0;
+          entry.hp = 100;
+          entry.spawnSide = side;
+          entry.group.position.copy(sp.pos);
+          entry.targetPos.copy(sp.pos);
+          entry.group.visible = true;
+          if (entry.modelRoot) {
+            entry.modelRoot.rotation.x = 0;
+            entry.modelRoot.position.y = 0;
+          }
+          if (entry.labelSprite) entry.labelSprite.visible = true;
+          if (entry.teamRing) entry.teamRing.visible = true;
+          updateOperatorLabel(entry);
+        }
+      }
+
+      updateHudBar(true);
+      updateEconAndArsenal(true);
+      if (G.hud && G.hud.message) {
+        G.hud.message(`ROUND ${round} — BẮT ĐẦU! (${mySide === 'red' ? 'ĐỘI ĐỎ - T' : 'ĐỘI XANH - CT'})`, 2.5);
+      }
+      if (G.input && G.input.requestLock) G.input.requestLock();
+    });
+
+    socket.on('sl:p_grenade', (gr) => {
+      if (!mpActive || !gr) return;
+      spawnGrenadeProjectile(gr.type, gr.ox, gr.oy, gr.oz, gr.vx, gr.vy, gr.vz, false);
+    });
+
     socket.on('sl:p_left', ({ playerId, name }) => {
       const entry = remotePlayers.get(playerId);
       if (entry) {
@@ -2314,7 +3257,7 @@
   // ---------------------------------------------------------------------------
   // 11. Buy Menu (Works in BOTH Solo & Online PvP!)
   // ---------------------------------------------------------------------------
-  let entryBtn, perfEl, lobbyEl, hudEl, topbarEl, kfEl, econEl, arsenalEl, respawnEl, boardEl, buyEl, chEl, opticEl, hmEl, reloadBarEl, reloadFillEl, scopeEl, endEl, deathFxEl, killBannerEl;
+  let entryBtn, perfEl, lobbyEl, hudEl, topbarEl, kfEl, econEl, arsenalEl, respawnEl, boardEl, buyEl, chEl, opticEl, hmEl, reloadBarEl, reloadFillEl, scopeEl, endEl, deathFxEl, killBannerEl, flashBlindEl;
   let chBloom = 0;
   let lobbyError = '';
   let buyFeedback = '';
@@ -2337,6 +3280,7 @@
     buyMenuOpen = false;
     buyCategory = null;
     if (buyEl) buyEl.classList.add('slmp-hidden');
+    if (G && G.input && G.input.requestLock) G.input.requestLock();
   }
 
   function equipLocalWeapon(weaponId) {
@@ -2344,19 +3288,28 @@
     if (!wDef) return;
     const target = getMyPlayer();
     if (!target) return;
-    if (wDef.slot === 'primary') target.primaryWeapon = weaponId;
-    if (wDef.slot === 'secondary') target.secondaryWeapon = weaponId;
-    target.activeWeapon = weaponId;
+    grenadeCharging = false;
+    grenadeChargeT = 0;
+    if (wDef.grenadeType) {
+      localHeldGrenade = weaponId;
+    } else {
+      localHeldGrenade = null;
+      if (wDef.slot === 'primary') target.primaryWeapon = weaponId;
+      if (wDef.slot === 'secondary') target.secondaryWeapon = weaponId;
+      if (wDef.slot === 'melee') target.meleeWeapon = weaponId;
+      target.activeWeapon = weaponId;
+    }
 
     customReloadT = -1;
     customBoltT = 0;
-    customEquipT = 0.28;
+    customEquipT = 0.22;
     customBurst = 0;
+    dryClickLocked = false;
     awpZoomStage = 0;
     qAdsToggle = false;
     currentOpticSig = '';
     if (reloadBarEl) reloadBarEl.classList.add('slmp-hidden');
-    if (weaponAmmo[weaponId]) {
+    if (weaponAmmo[weaponId] && !wDef.melee && !wDef.grenadeType) {
       weaponAmmo[weaponId].ammo = wDef.magSize;
       weaponAmmo[weaponId].reserve = wDef.reserveMax;
     }
@@ -2370,6 +3323,14 @@
     if (!mpActive) {
       if (itemId === 'kevlar') {
         if (G && G.hud && G.hud.message) G.hud.message('Đã trang bị Kevlar (Solo)', 1.8);
+        closeBuyMenu();
+        return;
+      }
+      if (itemId === 'he' || itemId === 'flash') {
+        if (itemId === 'he') soloLoadout.heCount = Math.min(2, (soloLoadout.heCount || 0) + 1);
+        else soloLoadout.flashCount = Math.min(3, (soloLoadout.flashCount || 0) + 1);
+        if (G && G.hud && G.hud.message) G.hud.message(itemId === 'he' ? 'Đã nạp 💣 Bom Nổ [4]' : 'Đã nạp ⚡ Bom Choáng [5]', 1.8);
+        updateEconAndArsenal(true);
         closeBuyMenu();
         return;
       }
@@ -2388,10 +3349,13 @@
         if (me) {
           if (res.money !== undefined) me.money = res.money;
           if (res.armor !== undefined) me.armor = res.armor;
+          if (res.heCount !== undefined) me.heCount = res.heCount;
+          if (res.flashCount !== undefined) me.flashCount = res.flashCount;
         }
         if (res.activeWeapon) equipLocalWeapon(res.activeWeapon);
+        updateEconAndArsenal(true);
         if (G.hud && G.hud.message) {
-          const wName = (WEAPONS[itemId] && WEAPONS[itemId].name) || 'Kevlar + Helmet';
+          const wName = itemId === 'he' ? '💣 Bom Nổ [4]' : itemId === 'flash' ? '⚡ Bom Choáng [5]' : ((WEAPONS[itemId] && WEAPONS[itemId].name) || 'Kevlar + Helmet');
           G.hud.message(`EQUIPPED: ${wName}`, 2.2);
         }
         closeBuyMenu();
@@ -2461,7 +3425,14 @@
       e.stopPropagation();
       if (e.repeat) return;
       const w = getActiveWeaponDef();
-      if (w.scope) {
+      if (w.grenadeType) {
+        grenadeCharging = false;
+        grenadeChargeT = 0;
+        if (reloadBarEl) reloadBarEl.classList.add('slmp-hidden');
+        throwGrenade(w.grenadeType, 5.5); // Q = instant short underhand lob!
+      } else if (w.melee) {
+        performMeleeAttack(true);
+      } else if (w.scope) {
         if (customReloadT < 0 && customBoltT <= 0.15) {
           awpZoomStage = awpZoomStage === 0 ? 1 : awpZoomStage;
           qAdsToggle = true;
@@ -2480,12 +3451,35 @@
     if (!buyMenuOpen) {
       const me = getMyPlayer();
       if (!me || !G || !G.player || !G.player.alive) return;
-      if (e.code === 'Digit1' && me.primaryWeapon && me.activeWeapon !== me.primaryWeapon) {
+      const curActive = getActiveWeaponId();
+      if (e.code === 'Digit1' && me.primaryWeapon && curActive !== me.primaryWeapon) {
         equipLocalWeapon(me.primaryWeapon);
         if (mpActive && socket) socket.emit('sl:weapon_switch', { weaponId: me.primaryWeapon });
-      } else if (e.code === 'Digit2' && me.secondaryWeapon && me.activeWeapon !== me.secondaryWeapon) {
+      } else if (e.code === 'Digit2' && me.secondaryWeapon && curActive !== me.secondaryWeapon) {
         equipLocalWeapon(me.secondaryWeapon);
         if (mpActive && socket) socket.emit('sl:weapon_switch', { weaponId: me.secondaryWeapon });
+      } else if (e.code === 'Digit3') {
+        const mw = me.meleeWeapon || 'knife';
+        if (curActive !== mw) {
+          equipLocalWeapon(mw);
+          if (mpActive && socket) socket.emit('sl:weapon_switch', { weaponId: mw });
+        }
+      } else if (e.code === 'Digit4') {
+        if ((me.heCount || 0) <= 0) {
+          if (G.hud && G.hud.message) G.hud.message('Hết Bom Nổ! Nhấn [B][8][4] để mua', 1.6);
+          playMechanicalClick(360, 0.04, 0.1);
+        } else if (curActive !== 'he_hand') {
+          equipLocalWeapon('he_hand');
+          if (G.hud && G.hud.message) G.hud.message('💣 Bom Nổ • Nhấn nhẹ: ném gần | Giữ chuột trái: gồng ném xa | [Q]: tung nhẹ', 2.2);
+        }
+      } else if (e.code === 'Digit5') {
+        if ((me.flashCount || 0) <= 0) {
+          if (G.hud && G.hud.message) G.hud.message('Hết Bom Choáng! Nhấn [B][8][3] để mua', 1.6);
+          playMechanicalClick(360, 0.04, 0.1);
+        } else if (curActive !== 'flash_hand') {
+          equipLocalWeapon('flash_hand');
+          if (G.hud && G.hud.message) G.hud.message('⚡ Bom Choáng • Nhấn nhẹ: ném gần | Giữ chuột trái: gồng ném xa | [Q]: tung nhẹ', 2.2);
+        }
       }
       return;
     }
@@ -2598,6 +3592,11 @@
     killBannerEl.id = 'slmp-kill-banner';
     document.body.appendChild(killBannerEl);
 
+    flashBlindEl = document.createElement('div');
+    flashBlindEl.id = 'slmp-flash-blind';
+    flashBlindEl.style.cssText = 'position:fixed;inset:0;z-index:9998;pointer-events:none;background:#ffffff;opacity:0;transition:none;';
+    document.body.appendChild(flashBlindEl);
+
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Tab' && mpActive) {
         e.preventDefault();
@@ -2639,14 +3638,19 @@
 
   function updateHudBar(force = false) {
     if (!currentRoom || !topbarEl) return;
-    const sig = `${currentRoom.roomCode}|${currentRoom.timeLeft}|${currentRoom.scores.blue}|${currentRoom.scores.red}|${currentRoom.players.length}`;
+    const aliveBlue = currentRoom.players.filter((p) => (p.spawnSide || (p.team === 'red' ? 'red' : 'blue')) === 'blue' && p.alive).length;
+    const aliveRed = currentRoom.players.filter((p) => (p.spawnSide || (p.team === 'red' ? 'red' : 'blue')) === 'red' && p.alive).length;
+    const roundNum = currentRoom.round || 1;
+    const winLim = currentRoom.roundWinLimit || 5;
+    const sig = `${currentRoom.roomCode}|${roundNum}|${currentRoom.timeLeft}|${currentRoom.scores.blue}|${currentRoom.scores.red}|${aliveBlue}|${aliveRed}|${currentRoom.players.length}`;
     if (!force && sig === lastHudSig) return;
     lastHudSig = sig;
     const scoreHtml = currentRoom.mode === 'tdm'
-      ? `<span class="slmp-sc-blue">BLUE ${currentRoom.scores.blue}</span> <span>vs</span> <span class="slmp-sc-red">${currentRoom.scores.red} RED</span>`
-      : `<span>FFA (${currentRoom.players.length}/4) • ${currentRoom.killLimit} kills</span>`;
+      ? `<span class="slmp-sc-blue">CT ${currentRoom.scores.blue} (${aliveBlue} sống)</span> <span>vs</span> <span class="slmp-sc-red">(${aliveRed} sống) ${currentRoom.scores.red} T</span>`
+      : `<span>FFA (${currentRoom.players.filter((p) => p.alive).length}/${currentRoom.players.length} sống) • Chạm ${winLim}R</span>`;
     topbarEl.innerHTML = `
       <span>PHÒNG ${currentRoom.roomCode}</span><span>•</span>
+      <span style="color:#facc15">ROUND ${roundNum}</span><span>•</span>
       <span class="slmp-timer">${fmtTime(currentRoom.timeLeft)}</span><span>•</span>
       ${scoreHtml}
       <span style="color:#94a3b8;font-size:11px">[Giữ Q] Ngắm • [B] Súng • [R] Nạp • [TAB] Điểm</span>
@@ -2656,20 +3660,390 @@
   function updateEconAndArsenal(force = false) {
     const me = getMyPlayer();
     if (!me || !econEl || !arsenalEl) return;
-    const sig = `${me.money}|${me.armor}|${me.primaryWeapon}|${me.secondaryWeapon}|${me.activeWeapon}`;
+    const heN = me.heCount ?? 0;
+    const flN = me.flashCount ?? 0;
+    const curWId = getActiveWeaponId();
+    const sig = `${me.money}|${me.armor}|${me.primaryWeapon}|${me.secondaryWeapon}|${curWId}|${heN}|${flN}`;
     if (!force && sig === lastEconSig) return;
     lastEconSig = sig;
     econEl.innerHTML = `
       <span class="slmp-money">$${me.money ?? 0}</span>
       <span class="slmp-armor">🛡️ ${me.armor ?? 0}</span>
-      <span class="slmp-buy-hint">[Giữ Q] NGẮM • [B] 16 SÚNG BLENDER (B51 M249 • B42 AK • B44 AUG • B46 AWP)</span>
+      <span class="slmp-buy-hint">[4] 💣 HE (${heN}) • [5] ⚡ FLASH (${flN}) • [B] Mua • [Giữ Q] Ngắm</span>
     `;
     const pW = WEAPONS[me.primaryWeapon] || WEAPONS.pac9;
     const sW = WEAPONS[me.secondaryWeapon] || WEAPONS.usp;
+    const mW = WEAPONS[me.meleeWeapon || 'knife'] || WEAPONS.knife;
     arsenalEl.innerHTML = `
-      <div class="slmp-wslot ${me.activeWeapon === pW.id ? 'active' : ''}">[1] ${pW.name} (${pW.dmg}${pW.pellets > 1 ? '×' + pW.pellets : ''} DMG)</div>
-      <div class="slmp-wslot ${me.activeWeapon === sW.id ? 'active' : ''}">[2] ${sW.name} (${sW.dmg} DMG)</div>
+      <div class="slmp-wslot ${curWId === pW.id ? 'active' : ''}">[1] ${pW.name} (${pW.dmg}${pW.pellets > 1 ? '×' + pW.pellets : ''} DMG)</div>
+      <div class="slmp-wslot ${curWId === sW.id ? 'active' : ''}">[2] ${sW.name} (${sW.dmg} DMG)</div>
+      <div class="slmp-wslot ${curWId === mW.id ? 'active' : ''}">[3] ${mW.name} (${mW.dmg}/${mW.heavyDmg})</div>
+      <div class="slmp-wslot ${curWId === 'he_hand' ? 'active' : ''}" style="opacity:${heN > 0 ? 0.98 : 0.42}">[4] 💣 Bom Nổ (×${heN})</div>
+      <div class="slmp-wslot ${curWId === 'flash_hand' ? 'active' : ''}" style="opacity:${flN > 0 ? 0.98 : 0.42}">[5] ⚡ Bom Choáng (×${flN})</div>
     `;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 13. 3D HE Grenade & Flashbang System (Physics, Bounce, Explosion, Blind)
+  // ---------------------------------------------------------------------------
+  let flashBlindT = 0;
+  let flashBlindHold = 0;
+  let lastGrenadeThrowAt = 0;
+  const activeGrenades = [];
+  const activeBlastFx = [];
+
+  function playGrenadeBounceSound() {
+    playMechanicalClick(920 + Math.random() * 260, 0.035, 0.14);
+  }
+
+  function playHeExplosionSound(dist) {
+    const ctx = ensureAudio();
+    if (!ctx || !sharedNoiseBuf) return;
+    const att = Math.max(0.12, Math.min(1, 1 - dist / 42));
+    const now = ctx.currentTime;
+    const noise = ctx.createBufferSource();
+    noise.buffer = sharedNoiseBuf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(680, now);
+    lp.frequency.exponentialRampToValueAtTime(75, now + 0.85);
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.75 * att, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+    noise.connect(lp).connect(ng).connect(ctx.destination);
+    noise.start(now);
+    noise.stop(now + 1.0);
+
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(115, now);
+    osc.frequency.exponentialRampToValueAtTime(24, now + 0.65);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.68 * att, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    osc.connect(og).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.75);
+  }
+
+  function playFlashbangSound(intensity) {
+    const ctx = ensureAudio();
+    if (!ctx || !sharedNoiseBuf) return;
+    const now = ctx.currentTime;
+    const pop = ctx.createBufferSource();
+    pop.buffer = sharedNoiseBuf;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1400;
+    const pg = ctx.createGain();
+    pg.gain.setValueAtTime(0.55 * Math.max(0.25, intensity), now);
+    pg.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    pop.connect(hp).connect(pg).connect(ctx.destination);
+    pop.start(now);
+    pop.stop(now + 0.2);
+
+    if (intensity > 0.25) {
+      const ring = ctx.createOscillator();
+      ring.type = 'sine';
+      ring.frequency.setValueAtTime(2850, now);
+      const rg = ctx.createGain();
+      rg.gain.setValueAtTime(0.16 * intensity, now);
+      rg.gain.exponentialRampToValueAtTime(0.0008, now + 2.2 * intensity + 0.4);
+      ring.connect(rg).connect(ctx.destination);
+      ring.start(now);
+      ring.stop(now + 2.2 * intensity + 0.45);
+    }
+  }
+
+  const grenadeTemplates = {};
+  function preloadGrenadeGlb(type) {
+    if (grenadeTemplates[type] !== undefined) return;
+    grenadeTemplates[type] = null;
+    const url = type === 'flash'
+      ? '/saltline/models/weapons/flashbang.glb?v=1'
+      : '/saltline/models/weapons/he_grenade.glb?v=1';
+    getGltfLoader().then((loader) => {
+      loader.load(url, (gltf) => {
+        const sc = gltf.scene;
+        sc.scale.setScalar(1.35);
+        sc.traverse((o) => { if (o.isMesh) enhanceWeaponMeshMaterials(o); });
+        grenadeTemplates[type] = sc;
+      }, undefined, () => {});
+    }).catch(() => {});
+  }
+
+  function createGrenadeMesh(type) {
+    preloadGrenadeGlb(type);
+    if (grenadeTemplates[type]) {
+      return grenadeTemplates[type].clone(true);
+    }
+    const grp = new THREE.Group();
+    if (type === 'flash') {
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.032, 0.032, 0.13, 10),
+        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.75, roughness: 0.3 })
+      );
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.034, 0.034, 0.028, 10),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8, roughness: 0.3 })
+      );
+      grp.add(body, band);
+    } else {
+      const body = new THREE.Mesh(
+        new THREE.SphereGeometry(0.052, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0x3f4f2f, metalness: 0.45, roughness: 0.55 })
+      );
+      body.scale.set(0.92, 1.18, 0.92);
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.024, 0.035, 8),
+        new THREE.MeshStandardMaterial({ color: 0xd4a348, metalness: 0.85, roughness: 0.28 })
+      );
+      cap.position.y = 0.062;
+      grp.add(body, cap);
+    }
+    return grp;
+  }
+
+  function spawnGrenadeProjectile(type, ox, oy, oz, vx, vy, vz, isLocal) {
+    if (!G || !G.scene || !THREE) return;
+    const mesh = createGrenadeMesh(type);
+    mesh.position.set(ox, oy, oz);
+    G.scene.add(mesh);
+    activeGrenades.push({
+      type,
+      mesh,
+      pos: new THREE.Vector3(ox, oy, oz),
+      vel: new THREE.Vector3(vx, vy, vz),
+      fuse: type === 'flash' ? 1.25 : 1.45,
+      isLocal: Boolean(isLocal),
+      bounces: 0
+    });
+  }
+
+  function throwGrenade(type, speedOverride) {
+    if (!G || !G.player || !G.player.alive || !G.camera) return;
+    const now = performance.now();
+    if (now - lastGrenadeThrowAt < 420) return;
+    const me = getMyPlayer();
+    if (!me) return;
+    const cnt = type === 'flash' ? (me.flashCount || 0) : (me.heCount || 0);
+    if (cnt <= 0) {
+      if (G.hud && G.hud.message) {
+        G.hud.message(type === 'flash' ? 'Hết Bom Choáng! Nhấn [B][8][3] để mua' : 'Hết Bom Nổ! Nhấn [B][8][4] để mua', 1.6);
+      }
+      playMechanicalClick(360, 0.04, 0.1);
+      return;
+    }
+
+    lastGrenadeThrowAt = now;
+    grenadeThrowDipT = 0.34;
+    const nextCnt = Math.max(0, cnt - 1);
+    if (type === 'flash') me.flashCount = nextCnt;
+    else me.heCount = nextCnt;
+    updateEconAndArsenal(true);
+
+    const eye = G.player.eye || G.camera.position;
+    const fwd = G.player.forward ? G.player.forward.clone().normalize() : new THREE.Vector3(0, 0, -1).applyQuaternion(G.camera.quaternion);
+    const ox = eye.x + fwd.x * 0.55;
+    const oy = eye.y - 0.06 + fwd.y * 0.35;
+    const oz = eye.z + fwd.z * 0.55;
+    const speed = typeof speedOverride === 'number' ? speedOverride : (speedOverride === true ? 5.8 : 13.0);
+    const upBoost = speed < 8 ? 2.1 : (speed > 15 ? 4.4 : 3.4);
+    const vx = fwd.x * speed + (G.player.vel ? G.player.vel.x * 0.35 : 0);
+    const vy = fwd.y * speed + upBoost + (G.player.vel ? G.player.vel.y * 0.25 : 0);
+    const vz = fwd.z * speed + (G.player.vel ? G.player.vel.z * 0.35 : 0);
+
+    playMechanicalClick(1350, 0.045, 0.18);
+    spawnGrenadeProjectile(type, ox, oy, oz, vx, vy, vz, true);
+    if (mpActive && socket) {
+      socket.emit('sl:throw_grenade', { type, ox, oy, oz, vx, vy, vz });
+    }
+    const powerLabel = speed < 8.5 ? 'Ném gần' : (speed > 15 ? 'Ném cực xa' : 'Ném trung');
+    if (G.hud && G.hud.message) {
+      G.hud.message(`${type === 'flash' ? '⚡ Bom Choáng' : '💣 Bom Nổ'} (${powerLabel})!`, 1.2);
+    }
+
+    // Auto-switch back to primary gun cleanly when out of this grenade type
+    if (nextCnt <= 0) {
+      const backW = me.primaryWeapon || 'pac9';
+      setTimeout(() => {
+        if (localHeldGrenade === 'he_hand' || localHeldGrenade === 'flash_hand') {
+          equipLocalWeapon(backW);
+          if (mpActive && socket) socket.emit('sl:weapon_switch', { weaponId: backW });
+        }
+      }, 240);
+    }
+  }
+
+  function detonateGrenade(gr) {
+    const pos = gr.pos;
+    const eye = (G.player && G.player.eye) || (G.camera && G.camera.position) || pos;
+    const dist = eye.distanceTo(pos);
+
+    if (gr.type === 'he') {
+      playHeExplosionSound(dist);
+      if (G.render && G.render.lightPool && G.render.lightPool.flash) {
+        G.render.lightPool.flash(pos, 0xff8c2b, 220, 24, 0.28);
+      }
+      if (G.player && G.player.addShake && dist < 28) {
+        G.player.addShake(Math.min(1.0, (1 - dist / 28) * 0.95));
+      }
+      // Multi-layer fiery HE explosion: bright core + outer fireball + shockwave ring + smoke cloud
+      const coreMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.45, 14, 10),
+        new THREE.MeshBasicMaterial({ color: 0xfff3b0, transparent: true, opacity: 0.98, depthWrite: false })
+      );
+      coreMesh.position.copy(pos);
+      G.scene.add(coreMesh);
+      activeBlastFx.push({ mesh: coreMesh, t: 0, dur: 0.32, maxScale: 7.2 });
+
+      const fireMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.55, 14, 10),
+        new THREE.MeshBasicMaterial({ color: 0xff6b1a, transparent: true, opacity: 0.88, depthWrite: false })
+      );
+      fireMesh.position.copy(pos);
+      G.scene.add(fireMesh);
+      activeBlastFx.push({ mesh: fireMesh, t: 0, dur: 0.55, maxScale: 12.5 });
+
+      const ringMesh = new THREE.Mesh(
+        new THREE.RingGeometry(0.35, 0.65, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfdba74, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })
+      );
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.position.set(pos.x, pos.y + 0.12, pos.z);
+      G.scene.add(ringMesh);
+      activeBlastFx.push({ mesh: ringMesh, t: 0, dur: 0.45, maxScale: 16.0 });
+
+      spawnDeathPuffs(pos, 22);
+
+      if (gr.isLocal) {
+        if (mpActive && socket) {
+          socket.emit('sl:he_explode', { x: pos.x, y: pos.y, z: pos.z });
+        } else if (G.enemies && Array.isArray(G.enemies.list)) {
+          for (const en of G.enemies.list) {
+            if (!en || !en.alive || !en.pos) continue;
+            const d = en.pos.distanceTo(pos);
+            if (d < 8.5 && typeof en.damage === 'function') {
+              en.damage(Math.round(95 * (1 - d / 8.5)));
+            }
+          }
+        }
+      }
+    } else {
+      // Flashbang detonation: white starburst + CS line-of-sight & look-angle blindness
+      if (G.render && G.render.lightPool && G.render.lightPool.flash) {
+        G.render.lightPool.flash(pos, 0xffffff, 260, 30, 0.22);
+      }
+      const flashMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.45, 12, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.98, depthWrite: false })
+      );
+      flashMesh.position.copy(pos);
+      G.scene.add(flashMesh);
+      activeBlastFx.push({ mesh: flashMesh, t: 0, dur: 0.34, maxScale: 9.0 });
+
+      let blindStrength = 0;
+      if (G.player && G.player.alive && dist < 26) {
+        const toFlash = pos.clone().sub(eye);
+        const dir = toFlash.clone().normalize();
+        let blocked = false;
+        if (G.physics && typeof G.physics.raycast === 'function' && dist > 0.6) {
+          const hit = G.physics.raycast(eye, dir, dist - 0.35);
+          if (hit && hit.dist < dist - 0.45) blocked = true;
+        }
+        if (!blocked) {
+          const fwd = G.player.forward ? G.player.forward.clone().normalize() : new THREE.Vector3(0, 0, -1).applyQuaternion(G.camera.quaternion);
+          const facing = fwd.dot(dir);
+          const distFactor = Math.max(0.28, 1 - dist / 26);
+          if (facing > 0.30) {
+            blindStrength = Math.min(1, distFactor * 1.15);
+          } else if (facing > -0.2) {
+            blindStrength = distFactor * 0.58;
+          } else {
+            blindStrength = distFactor * 0.30;
+          }
+        }
+      }
+      playFlashbangSound(blindStrength);
+      if (blindStrength > 0.12) {
+        flashBlindHold = Math.max(flashBlindHold, blindStrength * 2.2);
+        flashBlindT = Math.max(flashBlindT, blindStrength * 1.8 + 0.5);
+        if (G.player && G.player.addShake) G.player.addShake(0.25 * blindStrength);
+      }
+    }
+  }
+
+  function updateGrenades(dt) {
+    // Update thrown grenade physics & bounces (start ray slightly behind pos so bvhRay.near=0.08 never misses!)
+    const stepDir = _scDir;
+    const rayStart = _scOrigin;
+    for (let i = activeGrenades.length - 1; i >= 0; i--) {
+      const gr = activeGrenades[i];
+      gr.fuse -= dt;
+      gr.vel.y -= 16.5 * dt;
+
+      const stepDist = gr.vel.length() * dt;
+      if (stepDist > 0.0005 && G.physics && typeof G.physics.raycast === 'function') {
+        stepDir.copy(gr.vel).normalize();
+        rayStart.copy(gr.pos).addScaledVector(stepDir, -0.12);
+        const hit = G.physics.raycast(rayStart, stepDir, stepDist + 0.22);
+        if (hit && hit.dist <= stepDist + 0.20 && hit.normal) {
+          gr.pos.copy(hit.point).addScaledVector(hit.normal, 0.07);
+          const vn = gr.vel.dot(hit.normal);
+          if (vn < 0) {
+            gr.vel.addScaledVector(hit.normal, -1.46 * vn);
+            gr.vel.multiplyScalar(0.72);
+            if (gr.vel.length() > 1.2 && gr.bounces < 4) {
+              gr.bounces++;
+              playGrenadeBounceSound();
+            }
+          }
+        } else {
+          gr.pos.addScaledVector(gr.vel, dt);
+        }
+      } else {
+        gr.pos.addScaledVector(gr.vel, dt);
+      }
+
+      gr.mesh.position.copy(gr.pos);
+      gr.mesh.rotation.x += dt * 9;
+      gr.mesh.rotation.z += dt * 7;
+
+      if (gr.fuse <= 0) {
+        G.scene.remove(gr.mesh);
+        activeGrenades.splice(i, 1);
+        detonateGrenade(gr);
+      }
+    }
+
+    // Update blast VFX spheres
+    for (let i = activeBlastFx.length - 1; i >= 0; i--) {
+      const fx = activeBlastFx[i];
+      fx.t += dt;
+      const p = Math.min(1, fx.t / fx.dur);
+      const s = 1 + (fx.maxScale - 1) * (1 - Math.pow(1 - p, 2));
+      fx.mesh.scale.setScalar(s);
+      fx.mesh.material.opacity = (1 - p) * 0.85;
+      if (fx.t >= fx.dur) {
+        G.scene.remove(fx.mesh);
+        fx.mesh.geometry.dispose();
+        fx.mesh.material.dispose();
+        activeBlastFx.splice(i, 1);
+      }
+    }
+
+    // Update Flashbang whiteout blind overlay
+    if (flashBlindEl) {
+      if (flashBlindHold > 0) {
+        flashBlindHold = Math.max(0, flashBlindHold - dt);
+        flashBlindEl.style.opacity = '0.98';
+      } else if (flashBlindT > 0) {
+        flashBlindT = Math.max(0, flashBlindT - dt);
+        flashBlindEl.style.opacity = String(Math.min(0.98, flashBlindT / 1.8));
+      } else if (flashBlindEl.style.opacity !== '0') {
+        flashBlindEl.style.opacity = '0';
+      }
+    }
   }
 
   function pushKillFeed(killer, victim, weaponName, headshot) {
@@ -2690,27 +4064,37 @@
   }
 
   function showRespawnBanner(killerName, wName) {
-    const me = getMyPlayer();
-    const side = (me && me.spawnSide) || (me && me.team === 'red' ? 'red' : 'blue');
-    const baseLabel = side === 'red' ? 'Căn cứ ĐỘI ĐỎ (T)' : 'Căn cứ ĐỘI XANH (CT)';
-    localDeathState.remaining = 3.0;
+    const roundNum = (currentRoom && currentRoom.round) || 1;
     localDeathState.killerName = killerName;
     localDeathState.weaponName = wName;
-    localDeathState.baseLabel = baseLabel;
 
+    if (localDeathTimer) {
+      clearInterval(localDeathTimer);
+      localDeathTimer = null;
+    }
     respawnEl.innerHTML = `
       <h3>BẠN ĐÃ BỊ HẠ BỞI ${killerName} [${wName}]</h3>
-      <div class="slmp-muted">Hồi sinh về <b>${baseLabel}</b> (+$300)</div>
-      <div class="slmp-cd" id="slmp-cd-val">${localDeathState.remaining.toFixed(1)}s</div>
+      <div class="slmp-muted">Đang chờ kết thúc <b>Round ${roundNum}</b>... Hết round mới hồi sinh toàn bộ!</div>
+    `;
+    respawnEl.classList.remove('slmp-hidden');
+  }
+
+  function showRoundEndBanner(roundNum, winnerLabel, nextRoundIn) {
+    let rem = Number(nextRoundIn) || 4;
+    const sc = (currentRoom && currentRoom.scores) || { blue: 0, red: 0 };
+    respawnEl.innerHTML = `
+      <h3 style="color:#facc15">🏆 ROUND ${roundNum}: ${winnerLabel}</h3>
+      <div class="slmp-muted">Tỉ số: <b style="color:#38bdf8">CT ${sc.blue}</b> - <b style="color:#fb7185">${sc.red} T</b> • Bắt đầu round mới sau:</div>
+      <div class="slmp-cd" id="slmp-cd-val">${rem.toFixed(1)}s</div>
     `;
     const cdEl = respawnEl.querySelector('#slmp-cd-val');
     respawnEl.classList.remove('slmp-hidden');
 
     if (localDeathTimer) clearInterval(localDeathTimer);
     localDeathTimer = setInterval(() => {
-      localDeathState.remaining = Math.max(0, localDeathState.remaining - 0.1);
-      if (cdEl) cdEl.textContent = `${localDeathState.remaining.toFixed(1)}s`;
-      if (localDeathState.remaining <= 0) {
+      rem = Math.max(0, rem - 0.1);
+      if (cdEl) cdEl.textContent = `${rem.toFixed(1)}s`;
+      if (rem <= 0) {
         clearInterval(localDeathTimer);
         localDeathTimer = null;
       }
@@ -2789,10 +4173,65 @@
     });
   }
 
+  function syncPauseMenuButtons() {
+    const actions = document.querySelector('.m-screen[data-s="paused"] .m-actions');
+    if (!actions) return;
+
+    const restartBtn = actions.querySelector('button[data-act="restart"]');
+    if (restartBtn) {
+      if (!restartBtn.dataset.slmpGuarded) {
+        restartBtn.dataset.slmpGuarded = '1';
+        restartBtn.addEventListener('click', (ev) => {
+          if (mpActive) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+          }
+        }, true);
+      }
+      restartBtn.style.display = mpActive ? 'none' : '';
+    }
+
+    let leaveBtn = actions.querySelector('#slmp-pause-leave');
+    if (!leaveBtn) {
+      leaveBtn = document.createElement('button');
+      leaveBtn.id = 'slmp-pause-leave';
+      leaveBtn.className = 'btn';
+      leaveBtn.type = 'button';
+      leaveBtn.style.cssText = 'border-color:rgba(239,68,68,0.65);color:#fca5a5;';
+      leaveBtn.textContent = 'Thoát trận (Về sảnh)';
+      leaveBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        leaveOnlineRoom();
+      });
+      actions.appendChild(leaveBtn);
+    }
+    leaveBtn.style.display = mpActive ? '' : 'none';
+
+    let homeBtn = actions.querySelector('#slmp-pause-home');
+    if (!homeBtn) {
+      homeBtn = document.createElement('button');
+      homeBtn.id = 'slmp-pause-home';
+      homeBtn.className = 'btn';
+      homeBtn.type = 'button';
+      homeBtn.textContent = 'Thoát game (Về trang chủ)';
+      homeBtn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (socket && currentRoom) socket.emit('sl:leave_room');
+        window.location.href = '/';
+      });
+      actions.appendChild(homeBtn);
+    }
+  }
+
   function leaveOnlineRoom() {
     if (socket) socket.emit('sl:leave_room');
     currentRoom = null;
     deactivatePvpHooks();
+    if (origMenusShow) origMenusShow('none');
+    if (G && G.input && G.input.exitLock) G.input.exitLock();
+    syncPauseMenuButtons();
     showHud(false);
     hideEndOverlay();
     hideRespawnBanner();

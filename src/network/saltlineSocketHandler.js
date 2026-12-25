@@ -1,15 +1,15 @@
 // Saltline 3D Tactical FPS — 4-Player Online PvP Server Handler (Socket.IO)
 const MAX_PLAYERS = 4;
-const MATCH_DURATION_SEC = 180; // 3 minutes
-const FFA_KILL_LIMIT = 15;
-const TDM_KILL_LIMIT = 20;
-const RESPAWN_MS = 3000;
+const ROUND_DURATION_SEC = 120; // 2 minutes per round
+const ROUND_WIN_LIMIT = 5; // First to 5 rounds wins the match
+const ROUND_INTERMISSION_MS = 4000;
 const SPAWN_PROTECT_MS = 2000;
 const START_MONEY = 99999;
 const MAX_MONEY = 99999;
 const KILL_REWARD = 800;
 const HEADSHOT_BONUS = 200;
-const RESPAWN_STIPEND = 300;
+const ROUND_WIN_REWARD = 1200;
+const ROUND_LOSS_REWARD = 600;
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 const SHOP_ITEMS = {
@@ -30,7 +30,13 @@ const SHOP_ITEMS = {
   ssg08: { slot: 'primary', price: 1700, name: 'SSG 08 Scout' },
   m249: { slot: 'primary', price: 5200, name: 'M249 SAW (51)' },
   awp: { slot: 'primary', price: 4200, name: 'LS7 / AWP Sniper' },
-  kevlar: { slot: 'armor', price: 800, name: 'Kevlar + Helmet' }
+  kevlar: { slot: 'armor', price: 800, name: 'Kevlar + Helmet' },
+  he: { slot: 'grenade', price: 300, max: 3, name: 'Bom Nổ (HE Grenade)' },
+  flash: { slot: 'grenade', price: 200, max: 4, name: 'Bom Choáng (Flashbang)' },
+  knife: { slot: 'melee', price: 0, name: 'Dao Găm Chiến Thuật' },
+  axe: { slot: 'melee', price: 1200, name: 'Rìu Chiến BC-Axe (CF)' },
+  katana: { slot: 'melee', price: 1800, name: 'Kiếm Katana (CF)' },
+  chicken: { slot: 'melee', price: 900, name: 'Con Gà Cao Su (CF)' }
 };
 
 const CT_SKINS = ['ct_gign', 'ct_sas', 'ct_seal'];
@@ -89,12 +95,16 @@ function serializeRoom(room) {
       team: p.team,
       kills: p.kills,
       deaths: p.deaths,
+      roundWins: p.roundWins || 0,
       hp: p.hp,
       armor: p.armor,
       money: p.money,
       primaryWeapon: p.primaryWeapon,
       secondaryWeapon: p.secondaryWeapon,
+      meleeWeapon: p.meleeWeapon || 'knife',
       activeWeapon: p.activeWeapon,
+      heCount: p.heCount ?? 0,
+      flashCount: p.flashCount ?? 0,
       alive: p.alive,
       spawnIdx: p.spawnIdx,
       spawnSide: p.spawnSide || (p.team === 'red' ? 'red' : 'blue'),
@@ -109,8 +119,11 @@ function serializeRoom(room) {
     status: room.status,
     maxPlayers: MAX_PLAYERS,
     timeLeft: room.timeLeft,
+    round: room.round || 1,
+    roundState: room.roundState || 'ACTIVE',
+    roundWinLimit: ROUND_WIN_LIMIT,
     scores: { ...room.scores },
-    killLimit: room.mode === 'tdm' ? TDM_KILL_LIMIT : FFA_KILL_LIMIT,
+    killLimit: ROUND_WIN_LIMIT,
     winner: room.winner,
     players
   };
@@ -144,12 +157,17 @@ function stopMatchTimer(room) {
     clearInterval(room.timer);
     room.timer = null;
   }
+  if (room.roundTimer) {
+    clearTimeout(room.roundTimer);
+    room.roundTimer = null;
+  }
 }
 
 function finishMatch(io, room, winnerLabel) {
   if (room.status === 'FINISHED') return;
   stopMatchTimer(room);
   room.status = 'FINISHED';
+  room.roundState = 'FINISHED';
   room.winner = winnerLabel;
   io.to(`sl:${room.roomCode}`).emit('sl:match_end', {
     winner: winnerLabel,
@@ -158,23 +176,150 @@ function finishMatch(io, room, winnerLabel) {
   broadcastRoom(io, room);
 }
 
-function computeTimeWinner(room) {
-  if (room.mode === 'tdm') {
-    if (room.scores.blue > room.scores.red) return 'ĐỘI XANH (BLUE)';
-    if (room.scores.red > room.scores.blue) return 'ĐỘI ĐỎ (RED)';
-    return 'HÒA NHAU (DRAW)';
-  }
-  let best = null;
+function getSideAliveCounts(room) {
+  let totalBlue = 0, aliveBlue = 0, totalRed = 0, aliveRed = 0;
   for (const p of room.players.values()) {
-    if (!best || p.kills > best.kills) best = p;
+    const side = p.spawnSide === 'red' ? 'red' : 'blue';
+    if (side === 'blue') {
+      totalBlue++;
+      if (p.alive) aliveBlue++;
+    } else {
+      totalRed++;
+      if (p.alive) aliveRed++;
+    }
   }
-  return best ? best.name : 'DRAW';
+  return { totalBlue, aliveBlue, totalRed, aliveRed };
+}
+
+function startNextRound(io, room) {
+  if (!room || room.status !== 'PLAYING') return;
+  if (room.roundTimer) {
+    clearTimeout(room.roundTimer);
+    room.roundTimer = null;
+  }
+  room.round = (room.round || 1) + 1;
+  room.roundState = 'ACTIVE';
+  room.timeLeft = ROUND_DURATION_SEC;
+  room.sideSpawnCursor = { blue: 0, red: 0 };
+
+  for (const p of room.players.values()) {
+    const side = p.spawnSide === 'red' ? 'red' : 'blue';
+    p.hp = 100;
+    p.armor = 0;
+    p.heCount = 1;
+    p.flashCount = 2;
+    p.alive = true;
+    p.spawnIdx = (room.sideSpawnCursor[side]++) % 4;
+    p.spawnProtectUntil = Date.now() + SPAWN_PROTECT_MS;
+  }
+
+  const serialized = serializeRoom(room);
+  io.to(`sl:${room.roomCode}`).emit('sl:round_start', {
+    round: room.round,
+    timeLeft: room.timeLeft,
+    scores: { ...room.scores },
+    room: serialized
+  });
+  broadcastRoom(io, room);
+}
+
+function endRound(io, room, winnerSide, winnerLabel, ffaWinnerId = null) {
+  if (!room || room.status !== 'PLAYING' || room.roundState !== 'ACTIVE') return;
+  room.roundState = 'INTERMISSION';
+
+  if (room.mode === 'tdm') {
+    if (winnerSide === 'blue') room.scores.blue = (room.scores.blue || 0) + 1;
+    else if (winnerSide === 'red') room.scores.red = (room.scores.red || 0) + 1;
+    for (const p of room.players.values()) {
+      const bonus = p.team === winnerSide ? ROUND_WIN_REWARD : ROUND_LOSS_REWARD;
+      p.money = Math.min(MAX_MONEY, p.money + bonus);
+    }
+  } else if (ffaWinnerId) {
+    const wp = room.players.get(ffaWinnerId);
+    if (wp) {
+      wp.roundWins = (wp.roundWins || 0) + 1;
+      wp.money = Math.min(MAX_MONEY, wp.money + ROUND_WIN_REWARD);
+    }
+    for (const p of room.players.values()) {
+      if (p.id !== ffaWinnerId) p.money = Math.min(MAX_MONEY, p.money + ROUND_LOSS_REWARD);
+    }
+  }
+
+  const serialized = serializeRoom(room);
+  io.to(`sl:${room.roomCode}`).emit('sl:round_end', {
+    round: room.round,
+    winnerSide,
+    winnerLabel,
+    scores: { ...room.scores },
+    nextRoundIn: ROUND_INTERMISSION_MS / 1000,
+    room: serialized
+  });
+  broadcastRoom(io, room);
+
+  // Check if someone reached ROUND_WIN_LIMIT
+  if (room.mode === 'tdm') {
+    if (room.scores.blue >= ROUND_WIN_LIMIT) {
+      room.roundTimer = setTimeout(() => finishMatch(io, room, 'ĐỘI XANH (CT)'), 2200);
+      return;
+    }
+    if (room.scores.red >= ROUND_WIN_LIMIT) {
+      room.roundTimer = setTimeout(() => finishMatch(io, room, 'ĐỘI ĐỎ (T)'), 2200);
+      return;
+    }
+  } else if (ffaWinnerId) {
+    const wp = room.players.get(ffaWinnerId);
+    if (wp && wp.roundWins >= ROUND_WIN_LIMIT) {
+      room.roundTimer = setTimeout(() => finishMatch(io, room, wp.name), 2200);
+      return;
+    }
+  }
+
+  room.roundTimer = setTimeout(() => startNextRound(io, room), ROUND_INTERMISSION_MS);
+}
+
+function checkRoundEnd(io, room) {
+  if (!room || room.status !== 'PLAYING' || room.roundState !== 'ACTIVE') return false;
+  if (room.mode === 'tdm') {
+    const { totalBlue, aliveBlue, totalRed, aliveRed } = getSideAliveCounts(room);
+    if (totalBlue === 0 || totalRed === 0) return false;
+    if (aliveBlue === 0 && aliveRed === 0) {
+      endRound(io, room, 'draw', 'HÒA ROUND!');
+      return true;
+    }
+    if (aliveBlue === 0) {
+      endRound(io, room, 'red', 'ĐỘI ĐỎ (T) THẮNG ROUND!');
+      return true;
+    }
+    if (aliveRed === 0) {
+      endRound(io, room, 'blue', 'ĐỘI XANH (CT) THẮNG ROUND!');
+      return true;
+    }
+    return false;
+  }
+
+  // FFA round-based: last player standing wins the round (requires >= 2 players)
+  if (room.players.size < 2) return false;
+  const alive = [];
+  for (const p of room.players.values()) {
+    if (p.alive) alive.push(p);
+  }
+  if (alive.length === 1) {
+    endRound(io, room, 'ffa', `${alive[0].name} THẮNG ROUND!`, alive[0].id);
+    return true;
+  }
+  if (alive.length === 0) {
+    endRound(io, room, 'draw', 'HÒA ROUND!');
+    return true;
+  }
+  return false;
 }
 
 function startMatch(io, room) {
   stopMatchTimer(room);
   room.status = 'PLAYING';
-  room.timeLeft = MATCH_DURATION_SEC;
+  room.round = 1;
+  room.roundState = 'ACTIVE';
+  room.timeLeft = ROUND_DURATION_SEC;
   room.scores = { blue: 0, red: 0 };
   room.winner = '';
 
@@ -190,12 +335,16 @@ function startMatch(io, room) {
       : (idx++ % 2 === 0 ? 'blue' : 'red');
     p.kills = 0;
     p.deaths = 0;
+    p.roundWins = 0;
     p.hp = 100;
     p.armor = 0;
     p.money = START_MONEY;
     p.primaryWeapon = 'pac9';
     p.secondaryWeapon = 'usp';
+    p.meleeWeapon = p.meleeWeapon || 'knife';
     p.activeWeapon = 'pac9';
+    p.heCount = 1;
+    p.flashCount = 2;
     p.alive = true;
     p.spawnSide = side;
     p.spawnIdx = (room.sideSpawnCursor[side]++) % 4;
@@ -211,13 +360,24 @@ function startMatch(io, room) {
       stopMatchTimer(room);
       return;
     }
+    if (room.roundState !== 'ACTIVE') return;
     room.timeLeft = Math.max(0, room.timeLeft - 1);
     io.to(`sl:${room.roomCode}`).emit('sl:tick', {
       timeLeft: room.timeLeft,
+      round: room.round,
       scores: room.scores
     });
     if (room.timeLeft <= 0) {
-      finishMatch(io, room, computeTimeWinner(room));
+      if (room.mode === 'tdm') {
+        const { aliveBlue, aliveRed } = getSideAliveCounts(room);
+        if (aliveRed > aliveBlue) {
+          endRound(io, room, 'red', 'HẾT GIỜ — ĐỘI ĐỎ (T) THẮNG ROUND!');
+        } else {
+          endRound(io, room, 'blue', 'HẾT GIỜ — ĐỘI XANH (CT) THẮNG ROUND!');
+        }
+      } else {
+        endRound(io, room, 'draw', 'HẾT GIỜ — HÒA ROUND!');
+      }
     }
   }, 1000);
 }
@@ -250,6 +410,9 @@ function removeFromRoom(io, socket) {
   }
 
   broadcastRoom(io, room);
+  if (room.status === 'PLAYING') {
+    checkRoundEnd(io, room);
+  }
 }
 
 export function registerSaltlineSocketHandlers(io, socket) {
@@ -271,10 +434,13 @@ export function registerSaltlineSocketHandlers(io, socket) {
       mode,
       mapId,
       status: 'LOBBY',
-      timeLeft: MATCH_DURATION_SEC,
+      timeLeft: ROUND_DURATION_SEC,
+      round: 1,
+      roundState: 'ACTIVE',
       scores: { blue: 0, red: 0 },
       winner: '',
       timer: null,
+      roundTimer: null,
       nextSpawn: 0,
       sideSpawnCursor: { blue: 0, red: 0 },
       players: new Map()
@@ -293,6 +459,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
       money: START_MONEY,
       primaryWeapon: 'pac9',
       secondaryWeapon: 'usp',
+      meleeWeapon: 'knife',
       activeWeapon: 'pac9',
       alive: true,
       spawnSide: initSide,
@@ -345,6 +512,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
       money: START_MONEY,
       primaryWeapon: 'pac9',
       secondaryWeapon: 'usp',
+      meleeWeapon: 'knife',
       activeWeapon: 'pac9',
       alive: true,
       spawnSide,
@@ -521,9 +689,6 @@ export function registerSaltlineSocketHandlers(io, socket) {
       attacker.kills++;
       const reward = KILL_REWARD + (payload.headshot ? HEADSHOT_BONUS : 0);
       attacker.money = Math.min(MAX_MONEY, attacker.money + reward);
-      if (room.mode === 'tdm') {
-        room.scores[attacker.team] = (room.scores[attacker.team] || 0) + 1;
-      }
 
       const killerPos = attacker.lastPos
         ? { x: attacker.lastPos.x, y: attacker.lastPos.y, z: attacker.lastPos.z }
@@ -545,40 +710,8 @@ export function registerSaltlineSocketHandlers(io, socket) {
 
       broadcastRoom(io, room);
 
-      // Check win condition
-      if (room.mode === 'tdm') {
-        if (room.scores[attacker.team] >= TDM_KILL_LIMIT) {
-          finishMatch(io, room, attacker.team === 'blue' ? 'ĐỘI XANH (BLUE)' : 'ĐỘI ĐỎ (RED)');
-          return;
-        }
-      } else if (attacker.kills >= FFA_KILL_LIMIT) {
-        finishMatch(io, room, attacker.name);
-        return;
-      }
-
-      // Schedule respawn
-      const targetId = target.id;
-      const roomCode = room.roomCode;
-      setTimeout(() => {
-        const r = rooms.get(roomCode);
-        if (!r || r.status !== 'PLAYING') return;
-        const p = r.players.get(targetId);
-        if (!p) return;
-        p.hp = 100;
-        p.armor = 0;
-        p.money = Math.min(MAX_MONEY, p.money + RESPAWN_STIPEND);
-        p.alive = true;
-        if (!r.sideSpawnCursor) r.sideSpawnCursor = { blue: 0, red: 0 };
-        const side = p.spawnSide === 'red' ? 'red' : 'blue';
-        p.spawnIdx = (r.sideSpawnCursor[side]++) % 4;
-        p.spawnProtectUntil = Date.now() + SPAWN_PROTECT_MS;
-        io.to(`sl:${roomCode}`).emit('sl:p_respawn', {
-          playerId: p.id,
-          spawnSide: side,
-          spawnIdx: p.spawnIdx
-        });
-        broadcastRoom(io, r);
-      }, RESPAWN_MS);
+      // Round-based elimination: no mid-round respawn; check if an entire side is eliminated
+      checkRoundEnd(io, room);
     }
   });
 
@@ -597,6 +730,12 @@ export function registerSaltlineSocketHandlers(io, socket) {
     if (item.slot === 'armor' && p.armor >= 100) {
       return reply(ack, { ok: false, error: 'Giáp đã đầy 100.' });
     }
+    if (item.slot === 'grenade') {
+      const cur = itemId === 'he' ? (p.heCount || 0) : (p.flashCount || 0);
+      if (cur >= (item.max || 1)) {
+        return reply(ack, { ok: false, error: `Đã mang tối đa ${item.name} (${item.max}).` });
+      }
+    }
     if (p.money < item.price) {
       return reply(ack, { ok: false, error: `Không đủ tiền! Cần $${item.price}.` });
     }
@@ -604,6 +743,12 @@ export function registerSaltlineSocketHandlers(io, socket) {
     p.money -= item.price;
     if (item.slot === 'armor') {
       p.armor = 100;
+    } else if (item.slot === 'grenade') {
+      if (itemId === 'he') p.heCount = (p.heCount || 0) + 1;
+      else p.flashCount = (p.flashCount || 0) + 1;
+    } else if (item.slot === 'melee') {
+      p.meleeWeapon = itemId;
+      p.activeWeapon = itemId;
     } else if (item.slot === 'primary') {
       p.primaryWeapon = itemId;
       p.activeWeapon = itemId;
@@ -613,7 +758,122 @@ export function registerSaltlineSocketHandlers(io, socket) {
     }
 
     broadcastRoom(io, room);
-    reply(ack, { ok: true, itemId, money: p.money, armor: p.armor, activeWeapon: p.activeWeapon });
+    reply(ack, {
+      ok: true,
+      itemId,
+      money: p.money,
+      armor: p.armor,
+      heCount: p.heCount || 0,
+      flashCount: p.flashCount || 0,
+      meleeWeapon: p.meleeWeapon || 'knife',
+      activeWeapon: (item.slot === 'primary' || item.slot === 'secondary' || item.slot === 'melee') ? p.activeWeapon : null
+    });
+  });
+
+  // Throw HE Grenade / Flashbang relay
+  socket.on('sl:throw_grenade', (payload = {}) => {
+    const link = socketToRoom.get(socket.id);
+    if (!link) return;
+    const room = rooms.get(link.roomCode);
+    if (!room || room.status !== 'PLAYING' || room.roundState !== 'ACTIVE') return;
+    const p = room.players.get(link.playerId);
+    if (!p || !p.alive) return;
+    const type = payload.type === 'flash' ? 'flash' : 'he';
+    if (type === 'he') {
+      if ((p.heCount || 0) <= 0) return;
+      p.heCount--;
+    } else {
+      if ((p.flashCount || 0) <= 0) return;
+      p.flashCount--;
+    }
+    socket.to(`sl:${room.roomCode}`).emit('sl:p_grenade', {
+      throwerId: p.id,
+      type,
+      ox: Number(payload.ox) || 0,
+      oy: Number(payload.oy) || 1.5,
+      oz: Number(payload.oz) || 0,
+      vx: Number(payload.vx) || 0,
+      vy: Number(payload.vy) || 0,
+      vz: Number(payload.vz) || 0
+    });
+    broadcastRoom(io, room);
+  });
+
+  // Authoritative HE Grenade splash damage
+  socket.on('sl:he_explode', (payload = {}) => {
+    const link = socketToRoom.get(socket.id);
+    if (!link) return;
+    const room = rooms.get(link.roomCode);
+    if (!room || room.status !== 'PLAYING' || room.roundState !== 'ACTIVE') return;
+    const attacker = room.players.get(link.playerId);
+    if (!attacker) return;
+    const ex = Number(payload.x);
+    const ey = Number(payload.y);
+    const ez = Number(payload.z);
+    if (!Number.isFinite(ex) || !Number.isFinite(ey) || !Number.isFinite(ez)) return;
+
+    const RADIUS = 8.5;
+    let anyKilled = false;
+    for (const target of room.players.values()) {
+      if (!target.alive || !target.lastPos) continue;
+      if (Date.now() < target.spawnProtectUntil) continue;
+      if (room.mode === 'tdm' && target.id !== attacker.id && target.team === attacker.team) continue;
+
+      const dx = target.lastPos.x - ex;
+      const dy = (target.lastPos.y + 0.9) - ey;
+      const dz = target.lastPos.z - ez;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > RADIUS) continue;
+
+      let rawDmg = Math.round(96 * Math.pow(1 - dist / RADIUS, 1.15));
+      if (target.id === attacker.id) rawDmg = Math.round(rawDmg * 0.5);
+      if (rawDmg < 4) continue;
+
+      let hpDmg = rawDmg;
+      if (target.armor > 0) {
+        const absorbed = Math.min(target.armor, Math.round(rawDmg * 0.35));
+        target.armor -= absorbed;
+        hpDmg = Math.max(4, rawDmg - absorbed);
+      }
+      target.hp = Math.max(0, target.hp - hpDmg);
+      const killed = target.hp <= 0;
+
+      io.to(`sl:${room.roomCode}`).emit('sl:p_damaged', {
+        targetId: target.id,
+        attackerId: attacker.id,
+        dmg: hpDmg,
+        hp: target.hp,
+        armor: target.armor,
+        headshot: false,
+        killed,
+        fromX: ex,
+        fromY: ey,
+        fromZ: ez
+      });
+
+      if (killed) {
+        anyKilled = true;
+        target.alive = false;
+        target.deaths++;
+        if (target.id !== attacker.id) {
+          attacker.kills++;
+          attacker.money = Math.min(MAX_MONEY, attacker.money + KILL_REWARD);
+        }
+        io.to(`sl:${room.roomCode}`).emit('sl:p_killed', {
+          victimId: target.id,
+          victimName: target.name,
+          killerId: attacker.id,
+          killerName: attacker.name,
+          killerPos: { x: ex, y: ey, z: ez },
+          weapon: 'he',
+          headshot: false,
+          reward: target.id === attacker.id ? 0 : KILL_REWARD,
+          scores: room.scores
+        });
+      }
+    }
+    broadcastRoom(io, room);
+    if (anyKilled) checkRoundEnd(io, room);
   });
 
   socket.on('sl:weapon_switch', ({ weaponId } = {}) => {
@@ -623,7 +883,7 @@ export function registerSaltlineSocketHandlers(io, socket) {
     if (!room) return;
     const p = room.players.get(link.playerId);
     if (!p) return;
-    if (weaponId === p.primaryWeapon || weaponId === p.secondaryWeapon) {
+    if (weaponId === p.primaryWeapon || weaponId === p.secondaryWeapon || weaponId === (p.meleeWeapon || 'knife')) {
       p.activeWeapon = weaponId;
       broadcastRoom(io, room);
     }
