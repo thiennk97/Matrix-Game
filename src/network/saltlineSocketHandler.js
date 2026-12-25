@@ -65,7 +65,7 @@ function pickSkin(room, side) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
-const VALID_MAPS = ['cs_italy', 'berth4'];
+const VALID_MAPS = ['cs_italy', 'cs_minecraft', 'berth4'];
 
 const rooms = new Map(); // roomCode -> room
 const socketToRoom = new Map(); // socket.id -> { roomCode, playerId }

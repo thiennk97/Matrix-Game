@@ -24,6 +24,29 @@
           { x: 12.0, z: -52.0, minY: 5.0, maxY: 7.2, lookX: 4.0, lookZ: -49.0 }
         ]
       }
+    },
+    cs_minecraft: {
+      url: '/saltline/models/cs_minecraft.glb',
+      scale: 0.45,
+      colorMul: 1.0,
+      pixelArt: true,
+      // Verified symmetric open-sky Deathmatch spawns (ground floor y=0.90m, 0.45m stair steps)
+      curatedSpawns: {
+        // Team A (South base z=+26.5, facing North toward mid)
+        blue: [
+          { x: -8.0, z: 26.5, minY: 0.2, maxY: 2.0, lookX: -4.0, lookZ: 0.0 },
+          { x: -4.5, z: 26.5, minY: 0.2, maxY: 2.0, lookX: -2.0, lookZ: 0.0 },
+          { x:  4.5, z: 26.5, minY: 0.2, maxY: 2.0, lookX:  2.0, lookZ: 0.0 },
+          { x:  8.0, z: 26.5, minY: 0.2, maxY: 2.0, lookX:  4.0, lookZ: 0.0 }
+        ],
+        // Team B (North base z=-26.5, facing South toward mid)
+        red: [
+          { x: -8.0, z: -26.5, minY: 0.2, maxY: 2.0, lookX: -4.0, lookZ: 0.0 },
+          { x: -4.5, z: -26.5, minY: 0.2, maxY: 2.0, lookX: -2.0, lookZ: 0.0 },
+          { x:  4.5, z: -26.5, minY: 0.2, maxY: 2.0, lookX:  2.0, lookZ: 0.0 },
+          { x:  8.0, z: -26.5, minY: 0.2, maxY: 2.0, lookX:  4.0, lookZ: 0.0 }
+        ]
+      }
     }
   };
 
@@ -276,6 +299,10 @@
             if (m.map) {
               m.map.anisotropy = Math.min(4, m.map.anisotropy || 4);
               m.map.generateMipmaps = true;
+              if (cfg.pixelArt && THREE.NearestFilter) {
+                m.map.magFilter = THREE.NearestFilter;
+                m.map.needsUpdate = true;
+              }
             }
           }
           obj.matrixAutoUpdate = false;

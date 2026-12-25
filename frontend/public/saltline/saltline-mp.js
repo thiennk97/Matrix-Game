@@ -3289,15 +3289,16 @@ float wpnNoise(vec3 x) {
       hideEndOverlay();
       hideRespawnBanner();
 
-      if (room.mapId === 'cs_italy' && window.__SaltlineMaps) {
-        if (G.hud && G.hud.message) G.hud.message('Đang tải bản đồ cs_italy.glb...', 4);
+      const isGlbMap = room.mapId === 'cs_italy' || room.mapId === 'cs_minecraft';
+      if (isGlbMap && window.__SaltlineMaps) {
+        if (G.hud && G.hud.message) G.hud.message(`Đang tải bản đồ ${room.mapId}.glb...`, 4);
         try {
-          const italySpawns = await window.__SaltlineMaps.activate(G, 'cs_italy');
-          if (italySpawns && italySpawns.blue && italySpawns.red) {
-            teamSpawns = { blue: italySpawns.blue, red: italySpawns.red, all: italySpawns };
-            spawnPoints = italySpawns;
+          const mapSpawns = await window.__SaltlineMaps.activate(G, room.mapId);
+          if (mapSpawns && mapSpawns.blue && mapSpawns.red) {
+            teamSpawns = { blue: mapSpawns.blue, red: mapSpawns.red, all: mapSpawns };
+            spawnPoints = mapSpawns;
           } else {
-            buildTeamSpawnsFromList(italySpawns || []);
+            buildTeamSpawnsFromList(mapSpawns || []);
           }
           applyQualityMode(qualityMode);
         } catch (err) {
@@ -3323,8 +3324,8 @@ float wpnNoise(vec3 x) {
       if (G.weapon && G.weapon.reset) G.weapon.reset();
       if (G.hud) {
         G.hud.setMarkers && G.hud.setMarkers([]);
-        const mLabel = room.mapId === 'cs_italy' ? 'cs_italy (CS 1.6)' : 'Berth 4';
-        const sLabel = mySide === 'red' ? 'Căn cứ ĐỘI ĐỎ' : 'Căn cứ ĐỘI XANH';
+        const mLabel = room.mapId === 'cs_italy' ? 'cs_italy (CS 1.6)' : (room.mapId === 'cs_minecraft' ? 'Minecraft DM' : 'Berth 4');
+        const sLabel = mySide === 'red' ? 'Căn cứ ĐỘI B (ĐỎ)' : 'Căn cứ ĐỘI A (XANH)';
         G.hud.setObjective && G.hud.setObjective(`${mLabel} • ${sLabel} • [B] 16 Súng • [Giữ Q] Ngắm • [R] Nạp • [G] Đồ họa`);
       }
 
@@ -4719,8 +4720,9 @@ float wpnNoise(vec3 x) {
               <button class="${currentRoom.mode === 'tdm' ? 'active' : ''}" id="slmp-m-tdm" ${isHost && !isPlaying ? '' : 'disabled'}>🔵🔴 Đội A-B (4v4)</button>
               <button class="${currentRoom.mode === 'ffa' ? 'active' : ''}" id="slmp-m-ffa" ${isHost && !isPlaying ? '' : 'disabled'}>⚔️ Đấu Đơn (FFA)</button>
             </div>
-            <div class="slmp-seg" style="width:240px">
+            <div class="slmp-seg" style="width:330px">
               <button class="${(currentRoom.mapId || 'cs_italy') === 'cs_italy' ? 'active' : ''}" id="slmp-map-italy" ${isHost && !isPlaying ? '' : 'disabled'}>🏛️ cs_italy</button>
+              <button class="${currentRoom.mapId === 'cs_minecraft' ? 'active' : ''}" id="slmp-map-mc" ${isHost && !isPlaying ? '' : 'disabled'}>🧱 Minecraft DM</button>
               <button class="${currentRoom.mapId === 'berth4' ? 'active' : ''}" id="slmp-map-berth" ${isHost && !isPlaying ? '' : 'disabled'}>🚢 Berth 4</button>
             </div>
             <div class="slmp-seg" style="width:260px">
@@ -4754,6 +4756,7 @@ float wpnNoise(vec3 x) {
         lobbyEl.querySelector('#slmp-m-ffa').onclick = () => socket.emit('sl:set_mode', { mode: 'ffa' });
         lobbyEl.querySelector('#slmp-m-tdm').onclick = () => socket.emit('sl:set_mode', { mode: 'tdm' });
         lobbyEl.querySelector('#slmp-map-italy').onclick = () => socket.emit('sl:set_map', { mapId: 'cs_italy' });
+        lobbyEl.querySelector('#slmp-map-mc').onclick = () => socket.emit('sl:set_map', { mapId: 'cs_minecraft' });
         lobbyEl.querySelector('#slmp-map-berth').onclick = () => socket.emit('sl:set_map', { mapId: 'berth4' });
         lobbyEl.querySelector('#slmp-ec-cs').onclick = () => socket.emit('sl:set_economy', { economyMode: 'cs' });
         lobbyEl.querySelector('#slmp-ec-free').onclick = () => socket.emit('sl:set_economy', { economyMode: 'free' });
@@ -4782,7 +4785,7 @@ float wpnNoise(vec3 x) {
           <div class="slmp-box">
             <div><label class="slmp-label">Tên chiến binh</label><input class="slmp-input" id="slmp-name" maxlength="18" value="${savedName}" /></div>
             <div><label class="slmp-label">Chế độ chơi</label><div class="slmp-seg"><button id="slmp-mode-tdm" class="${selectedMode === 'tdm' ? 'active' : ''}">🔵🔴 Đội A-B (4v4)</button><button id="slmp-mode-ffa" class="${selectedMode === 'ffa' ? 'active' : ''}">⚔️ Đấu Đơn (FFA)</button></div></div>
-            <div><label class="slmp-label">Bản đồ thi đấu</label><div class="slmp-seg"><button id="slmp-pick-italy" class="${selectedMap === 'cs_italy' ? 'active' : ''}">🏛️ cs_italy (CS 1.6)</button><button id="slmp-pick-berth" class="${selectedMap === 'berth4' ? 'active' : ''}">🚢 Berth 4 (Cảng)</button></div></div>
+            <div><label class="slmp-label">Bản đồ thi đấu</label><div class="slmp-seg"><button id="slmp-pick-italy" class="${selectedMap === 'cs_italy' ? 'active' : ''}">🏛️ cs_italy</button><button id="slmp-pick-mc" class="${selectedMap === 'cs_minecraft' ? 'active' : ''}">🧱 Minecraft</button><button id="slmp-pick-berth" class="${selectedMap === 'berth4' ? 'active' : ''}">🚢 Berth 4</button></div></div>
             <button class="slmp-btn primary" id="slmp-create">+ TẠO PHÒNG PvP MỚI</button>
             <div style="border-top:1px solid rgba(148,163,184,0.16);padding-top:10px">
               <label class="slmp-label">Vào nhanh bằng mã phòng</label>
@@ -4812,7 +4815,7 @@ float wpnNoise(vec3 x) {
                       ${r.mode === 'tdm'
                         ? `<span class="slmp-pill-a">🔵 Đội A ${r.blueCount ?? 0}/4</span><span class="slmp-muted">VS</span><span class="slmp-pill-b">🔴 Đội B ${r.redCount ?? 0}/4</span>`
                         : `<span class="slmp-muted">⚔️ FFA • ${r.playerCount}/${r.maxPlayers || 8}</span>`}
-                      <span class="slmp-muted">• ${r.mapId === 'berth4' ? 'Berth 4' : 'cs_italy'}</span>
+                      <span class="slmp-muted">• ${r.mapId === 'berth4' ? 'Berth 4' : (r.mapId === 'cs_minecraft' ? '🧱 Minecraft DM' : '🏛️ cs_italy')}</span>
                     </div>
                     ${roster.length ? `<div class="slmp-room-roster">${roster.map((p) => `<span class="slmp-roster-chip ${p.team}">${p.team === 'blue' ? 'A' : p.team === 'red' ? 'B' : '•'} ${p.name}${playing ? (p.alive ? ' 🟢' : ' 💀') : ''}</span>`).join('')}</div>` : ''}
                   </div>`;
@@ -4827,6 +4830,7 @@ float wpnNoise(vec3 x) {
     lobbyEl.querySelector('#slmp-mode-ffa').onclick = () => { selectedMode = 'ffa'; renderLobby(); };
     lobbyEl.querySelector('#slmp-mode-tdm').onclick = () => { selectedMode = 'tdm'; renderLobby(); };
     lobbyEl.querySelector('#slmp-pick-italy').onclick = () => { selectedMap = 'cs_italy'; renderLobby(); };
+    lobbyEl.querySelector('#slmp-pick-mc').onclick = () => { selectedMap = 'cs_minecraft'; renderLobby(); };
     lobbyEl.querySelector('#slmp-pick-berth').onclick = () => { selectedMap = 'berth4'; renderLobby(); };
     const getName = () => {
       const val = (lobbyEl.querySelector('#slmp-name')?.value || '').trim() || 'Breacher';
