@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { TankEteruVfx, createHexShieldMaterial } from './tankEteruVfx'
 
 import {
   TILE_EMPTY,
@@ -72,7 +73,7 @@ interface TankMeshEntry {
   trackTex: THREE.CanvasTexture
   muzzleFlash: THREE.Mesh
   shield: THREE.Mesh
-  shieldMat: THREE.MeshStandardMaterial
+  shieldMat: THREE.ShaderMaterial
   headlightL: THREE.Mesh
   headlightR: THREE.Mesh
   nameSprite: THREE.Sprite
@@ -115,6 +116,7 @@ export class TankThreeRenderer {
   private bulletsGroup: THREE.Group
   private dropsGroup: THREE.Group
   private fxGroup: THREE.Group
+  private eteruVfx: TankEteruVfx
 
   private tankMeshes: Map<string, TankMeshEntry> = new Map()
   private dropMeshes: Map<number, THREE.Group> = new Map()
@@ -480,6 +482,8 @@ export class TankThreeRenderer {
     this.scene.add(this.bulletsGroup)
     this.scene.add(this.dropsGroup)
     this.scene.add(this.fxGroup)
+    this.eteruVfx = new TankEteruVfx(this.fxGroup)
+    this.eteruVfx.warmup(this.renderer, this.scene, this.camera)
 
     // Dynamic Lights for bullets & explosions (decay=0 so they brightly illuminate nearby walls)
     this.bulletLight = new THREE.PointLight(0xfef08a, 0, 65, 0)
@@ -1055,17 +1059,9 @@ export class TankThreeRenderer {
     turret.add(barrelGroup)
     group.add(turret)
 
-    // 4. Energy Shield (translucent pulsing bubble with glow)
-    const shieldMat = new THREE.MeshStandardMaterial({
-      color: isBlue ? 0x38bdf8 : 0xf87171,
-      roughness: 0.1,
-      metalness: 0.1,
-      transparent: true,
-      opacity: 0.42,
-      emissive: isBlue ? 0x0ea5e9 : 0xef4444,
-      emissiveIntensity: 0.85
-    })
-    const shieldGeo = new THREE.SphereGeometry(18, 20, 14)
+    // 4. Energy Shield (Eteru Hexagonal Force-Field Dome Shader)
+    const shieldMat = createHexShieldMaterial(isBlue)
+    const shieldGeo = new THREE.SphereGeometry(18, 22, 16)
     const shield = new THREE.Mesh(shieldGeo, shieldMat)
     shield.position.y = 6
     shield.visible = tank.shield
@@ -1264,6 +1260,12 @@ export class TankThreeRenderer {
       this.impactLight.position.set(worldX, 14, worldZ)
       this.impactLight.intensity = isMissile ? 14.0 : isBig ? 8.0 : 4.5
       this.impactLightLife = isMissile ? 22 : isBig ? 14 : 8
+    }
+
+    // 1.5. Eteru 3D Volumetric Mushroom Cloud + Glowing Scorched Crater on major blasts
+    if (isMissile || kind === 'big') {
+      this.eteruVfx.spawnMushroomPlume(worldX, worldZ, isMissile)
+      this.eteruVfx.spawnImpactCrater(worldX, worldZ, isMissile)
     }
 
     // 2. Glowing Fireball Core Sphere (reusing shared geometry)
@@ -1475,11 +1477,11 @@ export class TankThreeRenderer {
       entry.currentRotY += diff * (t.id === myPlayerId ? 0.65 : 0.5)
       entry.group.rotation.y = entry.currentRotY
 
-      // Shield pulsing animation
+      // Shield pulsing animation (Eteru hex dome shader)
       entry.shield.visible = !!t.shield
       if (t.shield) {
-        entry.shield.rotation.y += 0.04
-        entry.shieldMat.emissiveIntensity = 0.75 + Math.sin(this.animClock * 8) * 0.3
+        entry.shield.rotation.y += 0.025
+        entry.shieldMat.uniforms.uTime!.value = this.animClock
       }
 
       // Recoil kickback recovery
@@ -1692,6 +1694,9 @@ export class TankThreeRenderer {
         this.triggerImpact(ex.x, ex.y, ex.maxShockwaveRadius > 25 ? 'big' : 'bullet')
       }
     }
+
+    // 5.5 Update Eteru Volumetric Plumes & Scorched Ground Craters
+    this.eteruVfx.update(1 / 60)
 
     // Fade impact light
     if (this.impactLight && this.impactLightLife > 0) {
@@ -2033,6 +2038,7 @@ export class TankThreeRenderer {
       p.mat.dispose()
     }
     this.trailPool.length = 0
+    this.eteruVfx.dispose()
     this.renderer.dispose()
     this.geoBoxTile.dispose()
     this.geoBrickPart.dispose()
