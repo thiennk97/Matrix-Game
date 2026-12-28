@@ -824,6 +824,96 @@ export function registerSaltlineSocketHandlers(io, socket) {
     });
   });
 
+  // Fast 1-round-trip Batch Buy (Full Combo / Rebuy: Armor + Gun + Grenades)
+  socket.on('sl:buy_batch', ({ items } = {}, ack) => {
+    const link = socketToRoom.get(socket.id);
+    if (!link) return reply(ack, { ok: false, error: 'Chưa vào phòng.' });
+    const room = rooms.get(link.roomCode);
+    if (!room || room.status !== 'PLAYING') return reply(ack, { ok: false, error: 'Chưa vào trận.' });
+    const p = room.players.get(link.playerId);
+    if (!p || !p.alive) return reply(ack, { ok: false, error: 'Cần còn sống để mua đồ.' });
+    if (!Array.isArray(items) || items.length === 0) return reply(ack, { ok: false, error: 'Danh sách mua trống.' });
+
+    const bought = [];
+    const skipped = [];
+    let equipWeapon = null;
+    const capped = items.slice(0, 12);
+
+    for (const rawId of capped) {
+      const itemId = String(rawId || '');
+      const item = SHOP_ITEMS[itemId];
+      if (!item) continue;
+
+      if (item.slot === 'armor' && p.armor >= 100) {
+        skipped.push(itemId);
+        continue;
+      }
+      if (item.slot === 'grenade') {
+        const cur = itemId === 'he' ? (p.heCount || 0) : (p.flashCount || 0);
+        if (cur >= (item.max || 1)) {
+          skipped.push(itemId);
+          continue;
+        }
+      }
+      if (item.slot === 'primary' && p.primaryWeapon === itemId) {
+        skipped.push(itemId);
+        continue;
+      }
+      if (item.slot === 'secondary' && p.secondaryWeapon === itemId) {
+        skipped.push(itemId);
+        continue;
+      }
+      if (item.slot === 'melee' && p.meleeWeapon === itemId) {
+        skipped.push(itemId);
+        continue;
+      }
+      if (p.money < item.price) {
+        skipped.push(itemId);
+        continue;
+      }
+
+      p.money -= item.price;
+      bought.push(itemId);
+      if (item.slot === 'armor') {
+        p.armor = 100;
+      } else if (item.slot === 'grenade') {
+        if (itemId === 'he') p.heCount = (p.heCount || 0) + 1;
+        else p.flashCount = (p.flashCount || 0) + 1;
+      } else if (item.slot === 'melee') {
+        p.meleeWeapon = itemId;
+        if (!equipWeapon) equipWeapon = itemId;
+      } else if (item.slot === 'primary') {
+        p.primaryWeapon = itemId;
+        p.activeWeapon = itemId;
+        equipWeapon = itemId;
+      } else if (item.slot === 'secondary') {
+        p.secondaryWeapon = itemId;
+        if (!p.primaryWeapon) {
+          p.activeWeapon = itemId;
+          equipWeapon = itemId;
+        }
+      }
+    }
+
+    if (bought.length > 0) {
+      broadcastRoom(io, room);
+    }
+    reply(ack, {
+      ok: bought.length > 0,
+      error: bought.length === 0 ? 'Đã đủ đồ hoặc không đủ tiền!' : null,
+      bought,
+      skipped,
+      money: p.money,
+      armor: p.armor,
+      heCount: p.heCount || 0,
+      flashCount: p.flashCount || 0,
+      primaryWeapon: p.primaryWeapon || null,
+      secondaryWeapon: p.secondaryWeapon || 'usp',
+      meleeWeapon: p.meleeWeapon || 'knife',
+      activeWeapon: equipWeapon
+    });
+  });
+
   // Throw HE Grenade / Flashbang relay
   socket.on('sl:throw_grenade', (payload = {}) => {
     const link = socketToRoom.get(socket.id);

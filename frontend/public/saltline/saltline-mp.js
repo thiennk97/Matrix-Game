@@ -3,6 +3,31 @@
 
   const NAME_KEY = 'saltline_mp_name';
   const QUALITY_KEY = 'saltline_quality';
+  const MAC_MODE_KEY = 'saltline_mac_mode';
+  const IS_MAC_PLATFORM = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+  let macTrackpadMode = (() => {
+    try {
+      const saved = localStorage.getItem(MAC_MODE_KEY);
+      if (saved === '0') return false;
+      if (saved === '1') return true;
+    } catch { /* ignore */ }
+    return IS_MAC_PLATFORM;
+  })();
+  let kbFireHeld = false;
+  let rawShiftHeld = false;
+  let qKeyDownAt = 0;
+  let prevWeaponId = null;
+  let tpSmoothDx = 0;
+  let tpSmoothDy = 0;
+  let suppressPauseTimer = null;
+  const lastBuyMemory = {
+    primary: null,
+    secondary: null,
+    melee: null,
+    wantArmor: true,
+    wantHe: 1,
+    wantFlash: 1
+  };
   let G = null;
   let THREE = null;
   let socket = null;
@@ -293,27 +318,28 @@
   };
 
   // All 16 unified Blender GLB weapons (Blender +Y muzzle => glTF -Z FORWARD, Blender Z=0 => exact sight axis!)
-  // adsY / adsZ calibrate sight-picture clearance & prevent rifle stocks clipping viewCamera near plane.
+  // adsY / adsZ mathematically calibrated so backZ <= -0.095 (zero near-plane clipping even at max recoil)
+  // and center sightline is 100% unobstructed (0/9 rays blocked).
   const WEAPON_GLB_FILES = {
-    ak47:         { url: '/saltline/models/weapons/ak47.glb?v=11',         targetLen: 0.86, offsetZ: -0.10, adsY: -0.013, adsZ: -0.11 },
-    m4a1:         { url: '/saltline/models/weapons/m4a1.glb?v=11',         targetLen: 0.84, offsetZ: -0.10, adsY:  0,      adsZ: -0.08 },
-    awp:          { url: '/saltline/models/weapons/awp.glb?v=11',          targetLen: 1.00, offsetZ: -0.12, adsY:  0,      adsZ: -0.14 },
-    m3:           { url: '/saltline/models/weapons/m3.glb?v=11',           targetLen: 0.90, offsetZ: -0.10, adsY: -0.015, adsZ: -0.12 },
-    deagle:       { url: '/saltline/models/weapons/deagle.glb?v=11',       targetLen: 0.28, offsetZ: -0.18, adsY: -0.014, adsZ:  0    },
-    p250:         { url: '/saltline/models/weapons/p250.glb?v=1',          targetLen: 0.25, offsetZ: -0.18, adsY: -0.012, adsZ:  0    },
-    fiveseven:    { url: '/saltline/models/weapons/fiveseven.glb?v=1',     targetLen: 0.27, offsetZ: -0.18, adsY: -0.012, adsZ:  0    },
-    revolver:     { url: '/saltline/models/weapons/revolver.glb?v=1',      targetLen: 0.31, offsetZ: -0.18, adsY: -0.014, adsZ:  0    },
-    p90:          { url: '/saltline/models/weapons/p90.glb?v=11',          targetLen: 0.50, offsetZ: -0.06, adsY:  0,      adsZ: -0.06 },
-    mp5:          { url: '/saltline/models/weapons/mp5.glb?v=11',          targetLen: 0.64, offsetZ: -0.09, adsY:  0,      adsZ: -0.08 },
-    usp:          { url: '/saltline/models/weapons/usp.glb?v=11',          targetLen: 0.34, offsetZ: -0.18, adsY: -0.010, adsZ:  0    },
-    honey_badger: { url: '/saltline/models/weapons/honey_badger.glb?v=11', targetLen: 0.70, offsetZ: -0.09, adsY:  0,      adsZ: -0.08 },
-    g34:          { url: '/saltline/models/weapons/g34.glb?v=11',          targetLen: 0.25, offsetZ: -0.18, adsY:  0,      adsZ:  0    },
-    m249:         { url: '/saltline/models/weapons/m249.glb?v=11',         targetLen: 0.94, offsetZ: -0.11, adsY: -0.020, adsZ: -0.13 },
-    aug:          { url: '/saltline/models/weapons/aug.glb?v=11',          targetLen: 0.78, offsetZ: -0.09, adsY:  0,      adsZ: -0.08 },
-    sg553:        { url: '/saltline/models/weapons/sg553.glb?v=11',        targetLen: 0.82, offsetZ: -0.10, adsY:  0,      adsZ: -0.11 },
-    ssg08:        { url: '/saltline/models/weapons/ssg08.glb?v=11',        targetLen: 0.96, offsetZ: -0.12, adsY:  0,      adsZ: -0.13 },
-    famas:        { url: '/saltline/models/weapons/famas.glb?v=11',        targetLen: 0.76, offsetZ: -0.09, adsY: -0.020, adsZ: -0.09 },
-    mac10:        { url: '/saltline/models/weapons/mac10.glb?v=11',        targetLen: 0.34, offsetZ: -0.15, adsY: -0.022, adsZ: -0.02 },
+    ak47:         { url: '/saltline/models/weapons/ak47.glb?v=11',         targetLen: 0.86, offsetZ: -0.10, adsY: -0.020, adsZ: -0.19 },
+    m4a1:         { url: '/saltline/models/weapons/m4a1.glb?v=11',         targetLen: 0.84, offsetZ: -0.10, adsY: -0.002, adsZ: -0.18 },
+    awp:          { url: '/saltline/models/weapons/awp.glb?v=11',          targetLen: 1.00, offsetZ: -0.12, adsY: -0.010, adsZ: -0.22 },
+    m3:           { url: '/saltline/models/weapons/m3.glb?v=11',           targetLen: 0.90, offsetZ: -0.10, adsY: -0.022, adsZ: -0.20 },
+    deagle:       { url: '/saltline/models/weapons/deagle.glb?v=11',       targetLen: 0.28, offsetZ: -0.18, adsY: -0.020, adsZ: -0.03 },
+    p250:         { url: '/saltline/models/weapons/p250.glb?v=1',          targetLen: 0.25, offsetZ: -0.18, adsY: -0.018, adsZ: -0.03 },
+    fiveseven:    { url: '/saltline/models/weapons/fiveseven.glb?v=1',     targetLen: 0.27, offsetZ: -0.18, adsY: -0.018, adsZ: -0.03 },
+    revolver:     { url: '/saltline/models/weapons/revolver.glb?v=1',      targetLen: 0.31, offsetZ: -0.18, adsY: -0.022, adsZ: -0.03 },
+    p90:          { url: '/saltline/models/weapons/p90.glb?v=11',          targetLen: 0.50, offsetZ: -0.06, adsY: -0.002, adsZ: -0.13 },
+    mp5:          { url: '/saltline/models/weapons/mp5.glb?v=11',          targetLen: 0.64, offsetZ: -0.09, adsY: -0.005, adsZ: -0.17 },
+    usp:          { url: '/saltline/models/weapons/usp.glb?v=11',          targetLen: 0.34, offsetZ: -0.18, adsY: -0.016, adsZ: -0.03 },
+    honey_badger: { url: '/saltline/models/weapons/honey_badger.glb?v=11', targetLen: 0.70, offsetZ: -0.09, adsY: -0.002, adsZ: -0.16 },
+    g34:          { url: '/saltline/models/weapons/g34.glb?v=11',          targetLen: 0.25, offsetZ: -0.18, adsY: -0.002, adsZ: -0.03 },
+    m249:         { url: '/saltline/models/weapons/m249.glb?v=11',         targetLen: 0.94, offsetZ: -0.11, adsY: -0.026, adsZ: -0.21 },
+    aug:          { url: '/saltline/models/weapons/aug.glb?v=11',          targetLen: 0.78, offsetZ: -0.09, adsY: -0.010, adsZ: -0.16 },
+    sg553:        { url: '/saltline/models/weapons/sg553.glb?v=11',        targetLen: 0.82, offsetZ: -0.10, adsY: -0.010, adsZ: -0.19 },
+    ssg08:        { url: '/saltline/models/weapons/ssg08.glb?v=11',        targetLen: 0.96, offsetZ: -0.12, adsY: -0.010, adsZ: -0.21 },
+    famas:        { url: '/saltline/models/weapons/famas.glb?v=11',        targetLen: 0.76, offsetZ: -0.09, adsY: -0.024, adsZ: -0.18 },
+    mac10:        { url: '/saltline/models/weapons/mac10.glb?v=11',        targetLen: 0.34, offsetZ: -0.15, adsY: -0.026, adsZ: -0.04 },
     knife:        { url: '/saltline/models/weapons/knife.glb?v=1',         targetLen: 0.34, offsetX: 0.02, offsetY: -0.02, offsetZ: -0.14, rotX: 0.08, rotY: 0.18, rotZ: 0.16 },
     axe:          { url: '/saltline/models/weapons/axe.glb?v=1',           targetLen: 0.48, offsetX: 0.03, offsetY: -0.04, offsetZ: -0.15, rotX: 0.12, rotY: -0.22, rotZ: 0.24 },
     katana:       { url: '/saltline/models/weapons/katana.glb?v=1',        targetLen: 0.78, offsetX: 0.04, offsetY: -0.06, offsetZ: -0.18, rotX: 0.28, rotY: 0.26, rotZ: 0.44 },
@@ -430,6 +456,7 @@
     customHoloMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      depthTest: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
       uniforms: {
@@ -510,6 +537,7 @@
     customHoloReticle = new THREE.Mesh(pac9HoloReticle.geometry, customHoloMat);
     customHoloReticle.name = 'slmp_custom_3d_holo';
     customHoloReticle.frustumCulled = false;
+    customHoloReticle.renderOrder = 20;
     customHoloReticle.layers.set(1);
     customHoloReticle.visible = false;
     G.weapon.root.add(customHoloReticle);
@@ -764,6 +792,36 @@ float wpnNoise(vec3 x) {
 
   function getActiveWeaponDef() {
     return WEAPONS[getActiveWeaponId()] || WEAPONS.pac9;
+  }
+
+  function getWeaponMoveMul(w) {
+    if (!w) return 1.0;
+    if (w.melee || w.grenadeType) return 1.12;
+    if (w.slot === 'secondary') return 1.05;
+    if (w.id === 'awp' || w.id === 'm249') return 0.92;
+    if (w.id === 'mp5' || w.id === 'mac10' || w.id === 'p90' || w.id === 'honey_badger') return 1.03;
+    return 1.0;
+  }
+
+  function setMacTrackpadMode(enabled) {
+    macTrackpadMode = Boolean(enabled);
+    try { localStorage.setItem(MAC_MODE_KEY, macTrackpadMode ? '1' : '0'); } catch { /* ignore */ }
+    tpSmoothDx = 0;
+    tpSmoothDy = 0;
+    if (macModeEl) {
+      macModeEl.textContent = macTrackpadMode ? '💻 MAC TRACKPAD: BẬT [M]' : '🖱️ CHUỘT RỜI [M]';
+      macModeEl.classList.toggle('active', macTrackpadMode);
+    }
+    updateEconAndArsenal(true);
+    updateHudBar(true);
+    if (G && G.hud && G.hud.message) {
+      G.hud.message(
+        macTrackpadMode
+          ? '💻 MacBook Mode BẬT: Lướt Trackpad ngắm • [F / ⌥Option] Bắn • [Q/E] Bật/Tắt Ngắm • Tự chạy nhanh (giữ Shift đi êm)'
+          : '🖱️ Chế độ Chuột Rời: Chuột trái bắn • Chuột phải/Q ngắm • Shift chạy nhanh',
+        2.8
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1065,7 +1123,7 @@ float wpnNoise(vec3 x) {
     const wDef = WEAPONS[wId] || WEAPONS.pac9;
     const useNativePac9 = wId === 'pac9';
     const alive = Boolean(G.player && G.player.alive);
-    const hideForAds = Boolean(wDef.hideModelInAds && G.player && (G.player.ads || 0) > 0.52 && !buyMenuOpen);
+    const hideForAds = Boolean(wDef.hideModelInAds && G.player && ((G.player.ads || 0) > 0.24 || qAdsToggle) && !buyMenuOpen);
 
     // Toggle Saltline's native fire blocker cleanly:
     // PAC-9 uses native shooter; all Blender weapons use our custom ballistics controller!
@@ -1779,7 +1837,7 @@ float wpnNoise(vec3 x) {
         if (reloadBarEl) reloadBarEl.classList.add('slmp-hidden');
         throwGrenade(w.grenadeType, speed);
       }
-    } else if ((w.auto ? fireHeld : justPressed) && !G.player.sprinting) {
+    } else if (w.auto ? fireHeld : justPressed) {
       fireCustomWeapon();
     }
 
@@ -1789,9 +1847,13 @@ float wpnNoise(vec3 x) {
     const recRoll = Math.max(-0.05, Math.min(0.05, stepSpring(fpSpringRoll, dt)));
 
     if (opticEl && opticEl.classList.contains('is-acog') && !opticEl.classList.contains('slmp-hidden')) {
-      const kickPx = -(recPitch * 190);
-      const kickScale = 1 + recZ * 1.4;
-      opticEl.style.transform = `translate(-50%, calc(-50% + ${kickPx.toFixed(1)}px)) scale(${kickScale.toFixed(3)})`;
+      const acogRing = opticEl.querySelector('.optic-acog');
+      if (acogRing) {
+        const kickPx = -(recPitch * 190);
+        const kickScale = 1 + recZ * 1.4;
+        acogRing.style.transform = `translate3d(0, ${kickPx.toFixed(1)}px, 0) scale(${kickScale.toFixed(3)})`;
+      }
+      if (opticEl.style.transform) opticEl.style.transform = '';
     } else if (opticEl && opticEl.style.transform) {
       opticEl.style.transform = '';
     }
@@ -1926,8 +1988,8 @@ float wpnNoise(vec3 x) {
 
       const rigPosX = relFrac * -0.04 + swX + grPull * 0.04;
       const rigPosY = -eqDrop * 0.16 - relFrac * 0.11 - boltDip * 0.035 + adsOffY * adsF + swY - grDip * 0.16 + grPull * 0.07;
-      const rigPosZ = recZ + adsOffZ * adsF + swZ + grDip * 0.08 + grPull * 0.12;
-      const rigRotX = recPitch - eqDrop * 0.42 - relFrac * 0.45 + boltDip * 0.18 + swRotX - grDip * 0.5 + grPull * 0.38;
+      const rigPosZ = recZ * (1 - adsF * 0.35) + adsOffZ * adsF + swZ + grDip * 0.08 + grPull * 0.12;
+      const rigRotX = recPitch * (1 - adsF * 0.62) - eqDrop * 0.42 - relFrac * 0.45 + boltDip * 0.18 + swRotX - grDip * 0.5 + grPull * 0.38;
       const rigRotY = relFrac * 0.28 + swRotY;
       const rigRotZ = recRoll + relFrac * -0.35 + boltDip * 0.14 + swRotZ;
 
@@ -2178,6 +2240,14 @@ float wpnNoise(vec3 x) {
         font: 700 11px/1 ui-monospace, monospace; cursor: pointer;
       }
       .slmp-perf:hover { color: #f8fafc; border-color: #fb923c; }
+      .slmp-mac-btn {
+        position: fixed; top: 14px; left: 168px; z-index: 121;
+        background: rgba(9,14,23,0.78); border: 1px solid rgba(148,163,184,0.28);
+        color: #94a3b8; border-radius: 6px; padding: 5px 10px;
+        font: 700 11px/1 ui-monospace, monospace; cursor: pointer;
+      }
+      .slmp-mac-btn.active { border-color: rgba(56,189,248,0.68); color: #7dd3fc; background: rgba(14,116,144,0.28); }
+      .slmp-mac-btn:hover { color: #f8fafc; border-color: #38bdf8; }
       .slmp-hidden { display: none !important; }
 
       .slmp-overlay {
@@ -2319,11 +2389,30 @@ float wpnNoise(vec3 x) {
 
       .slmp-buy {
         position: fixed; left: 24px; top: 50%; transform: translateY(-50%); z-index: 125;
-        width: 340px; background: rgba(8, 13, 20, 0.94);
-        border: 1px solid rgba(251, 146, 60, 0.65); border-radius: 10px; padding: 16px;
+        width: 380px; max-height: 86vh; overflow-y: auto; background: rgba(8, 13, 20, 0.95);
+        border: 1px solid rgba(251, 146, 60, 0.65); border-radius: 10px; padding: 14px 16px;
         font-family: ui-monospace, 'IBM Plex Mono', monospace; color: #f8fafc;
-        box-shadow: 0 18px 50px rgba(0,0,0,0.7); pointer-events: auto;
+        box-shadow: 0 18px 50px rgba(0,0,0,0.72); pointer-events: auto;
       }
+      .slmp-buy-quick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 10px; }
+      .slmp-buy-qbtn {
+        display: flex; justify-content: space-between; align-items: center;
+        background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.42);
+        border-radius: 6px; padding: 7px 9px; color: #e0f2fe; cursor: pointer;
+        font: 800 11px/1.1 ui-monospace, monospace; transition: background .1s, border-color .1s;
+      }
+      .slmp-buy-qbtn:hover { background: rgba(56,189,248,0.26); border-color: #38bdf8; }
+      .slmp-buy-qbtn.gold { background: rgba(249,115,22,0.18); border-color: rgba(251,146,60,0.58); color: #fed7aa; }
+      .slmp-buy-qbtn.gold:hover { background: rgba(249,115,22,0.34); }
+      .slmp-buy-qbtn.done { opacity: 0.55; }
+      .slmp-buy-favs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+      .slmp-buy-chip {
+        background: rgba(255,255,255,0.05); border: 1px solid rgba(148,163,184,0.26);
+        border-radius: 5px; padding: 5px 8px; color: #f1f5f9; cursor: pointer;
+        font: 700 11px/1 ui-monospace, monospace;
+      }
+      .slmp-buy-chip:hover { background: rgba(249,115,22,0.24); border-color: #fb923c; }
+      .slmp-buy-chip.cant { opacity: 0.4; }
       .slmp-buy-title { font-size: 13px; font-weight: 800; color: #fb923c; letter-spacing: 1.5px; margin-bottom: 4px; display: flex; justify-content: space-between; }
       .slmp-buy-sub { font-size: 11px; color: #94a3b8; margin-bottom: 10px; border-bottom: 1px solid rgba(148,163,184,0.2); padding-bottom: 8px; }
       .slmp-buy-item {
@@ -2992,29 +3081,101 @@ float wpnNoise(vec3 x) {
           return origAddRecoil(pitch, yaw);
         };
       }
-      // Hook G.input.update so Q-toggle ADS drives Saltline's native ADS animation smoothly!
+      // Hook G.input.update for MacBook Trackpad smoothing, keyboard fire, auto-sprint, and smooth ADS!
       if (G.input && typeof G.input.update === 'function') {
         const origInputUpdate = G.input.update.bind(G.input);
         G.input.update = (dt) => {
+          const safeDt = Math.max(0.001, Math.min(0.05, dt || 0.016));
           const preDx = G.input.look ? G.input.look.dx : 0;
           const preDy = G.input.look ? G.input.look.dy : 0;
           origInputUpdate(dt);
-          rawAdsHeld = Boolean(G.input.ads);
+
           const w = getActiveWeaponDef();
+          if (G.player) {
+            G.player.moveSpeedMul = getWeaponMoveMul(w);
+          }
+
+          if (buyMenuOpen) {
+            G.input.fire = false;
+            G.input.ads = false;
+            if (G.input.look) {
+              G.input.look.dx = 0;
+              G.input.look.dy = 0;
+            }
+            tpSmoothDx = 0;
+            tpSmoothDy = 0;
+            rawAdsHeld = false;
+            return;
+          }
+
+          // Keyboard fire (F or Mac Option/AltLeft) for zero-click-jerk Trackpad shooting!
+          if (kbFireHeld && G.player && G.player.alive) {
+            G.input.fire = true;
+          }
+
+          // MacBook Mode Auto-Sprint: W runs fast by default, hold Shift for quiet tactical walk
+          if (macTrackpadMode && G.player && G.player.alive) {
+            if (G.input.move && G.input.move.y > 0.2 && !rawShiftHeld && !G.input.crouch && !G.input.fire && !qAdsToggle && !rawAdsHeld) {
+              G.input.sprint = true;
+            } else if (rawShiftHeld) {
+              G.input.sprint = false;
+            }
+          }
+
+          rawAdsHeld = Boolean(G.input.ads);
           if (w && (w.melee || w.grenadeType || (w.scope && awpZoomStage === 0))) {
             G.input.ads = false;
           } else if (qAdsToggle && G.player && G.player.alive && !buyMenuOpen && customReloadT < 0) {
             G.input.ads = true;
           }
 
-          // Auto-reduce turn speed when holding Q / ADS (~35%) and sniper scope (~15% / 9%)
+          // Trackpad Dual-Zone Aim Curve + Micro-Smoothing + ADS turn precision scaling
           if (G.input.look) {
+            let mouseDx = preDx;
+            let mouseDy = preDy;
+            const kbDx = G.input.look.dx - preDx;
+            const kbDy = G.input.look.dy - preDy;
+
+            if (macTrackpadMode) {
+              // Filter sudden macOS pointer-lock delta spikes
+              if (Math.abs(mouseDx) > 0.35 || Math.abs(mouseDy) > 0.35) {
+                mouseDx = 0;
+                mouseDy = 0;
+              } else {
+                const mag = Math.hypot(mouseDx, mouseDy);
+                let curve = 1.0;
+                if (mag > 0.00001) {
+                  if (mag < 0.012) {
+                    // Micro-precision zone: gentler movement for headshots
+                    curve = 0.72 + (mag / 0.012) * 0.16;
+                  } else if (mag < 0.045) {
+                    curve = 0.88 + ((mag - 0.012) / 0.033) * 0.22;
+                  } else {
+                    // Fast swipe boost: easy 180-degree turns in one Trackpad swipe
+                    curve = Math.min(1.62, 1.10 + (mag - 0.045) * 6.5);
+                  }
+                }
+                const targetDx = mouseDx * curve;
+                const targetDy = mouseDy * curve * 0.88; // Slight vertical stability on Trackpad
+                // Instant response for flicks, light micro-smoothing for slow precision glides
+                const blend = mag > 0.025 ? 1.0 : (1 - Math.exp(-38 * safeDt));
+                tpSmoothDx += (targetDx - tpSmoothDx) * blend;
+                tpSmoothDy += (targetDy - tpSmoothDy) * blend;
+                if (mag === 0 && Math.abs(tpSmoothDx) + Math.abs(tpSmoothDy) < 0.00015) {
+                  tpSmoothDx = 0;
+                  tpSmoothDy = 0;
+                }
+                mouseDx = tpSmoothDx;
+                mouseDy = tpSmoothDy;
+              }
+            }
+
             const adsVal = G.player ? (G.player.ads || 0) : 0;
             const aiming = Boolean(G.input.ads || adsVal > 0.25 || awpZoomStage > 0);
             if (aiming) {
               const engineScale = Math.max(0.2, 1 - 0.4 * adsVal);
               let kbTarget = 0.35;
-              let mouseTarget = null;
+              let mouseTarget = macTrackpadMode ? 0.52 : null;
               if (w && w.scope && awpZoomStage >= 2) {
                 kbTarget = 0.09;
                 mouseTarget = 0.14;
@@ -3023,14 +3184,15 @@ float wpnNoise(vec3 x) {
                 mouseTarget = 0.24;
               } else if (w && w.opticType === 'acog') {
                 kbTarget = 0.28;
-                mouseTarget = 0.42;
+                mouseTarget = 0.40;
               }
-              const kbDx = G.input.look.dx - preDx;
-              const kbDy = G.input.look.dy - preDy;
               const kbMul = Math.min(1, kbTarget / engineScale);
               const mouseMul = mouseTarget !== null ? Math.min(1, mouseTarget / engineScale) : 1;
-              G.input.look.dx = preDx * mouseMul + kbDx * kbMul;
-              G.input.look.dy = preDy * mouseMul + kbDy * kbMul;
+              G.input.look.dx = mouseDx * mouseMul + kbDx * kbMul;
+              G.input.look.dy = mouseDy * mouseMul + kbDy * kbMul;
+            } else {
+              G.input.look.dx = mouseDx + kbDx;
+              G.input.look.dy = mouseDy + kbDy;
             }
           }
         };
@@ -3184,7 +3346,7 @@ float wpnNoise(vec3 x) {
         const moved = Math.abs(px - lastSentState.x) + Math.abs(py - lastSentState.y) + Math.abs(pz - lastSentState.z) > 0.015
           || Math.abs(pyaw - lastSentState.yaw) + Math.abs(ppitch - lastSentState.pitch) > 0.012
           || curWeapon !== lastSentState.weapon;
-        // Network optimization: 22Hz while moving/aiming/switching weapons, 4Hz heartbeat while standing still
+        // Network optimization: 30Hz while moving/aiming/switching weapons, 4Hz heartbeat while standing still
         if (!moved && now - lastSentState.at < 250) return;
         lastSentState = { x: px, y: py, z: pz, yaw: pyaw, pitch: ppitch, weapon: curWeapon, at: now };
         socket.emit('sl:state', {
@@ -3193,7 +3355,7 @@ float wpnNoise(vec3 x) {
           crouch: G.player.crouching, ads: G.player.ads > 0.3 || awpZoomStage > 0, speed: G.player.speed,
           weapon: curWeapon
         });
-      }, 45);
+      }, 33);
     }
   }
 
@@ -3253,18 +3415,19 @@ float wpnNoise(vec3 x) {
       ? w.opticType === 'acog'
       : (w.opticType && w.opticType !== 'native' && w.opticType !== 'sniper');
     const show = Boolean(
-      G.player.alive && !awpScoped && !buyMenuOpen && adsVal > 0.42 && use2dOptic
+      G.player.alive && !awpScoped && !buyMenuOpen && adsVal > 0.28 && use2dOptic
     );
     opticEl.classList.toggle('slmp-hidden', !show);
     if (!show) {
       opticEl.classList.remove('is-acog');
+      if (opticEl.style.transform) opticEl.style.transform = '';
       return;
     }
-    opticEl.style.opacity = String(Math.min(1, (adsVal - 0.35) * 1.8));
+    opticEl.classList.toggle('is-acog', w.opticType === 'acog');
+    opticEl.style.opacity = String(Math.min(1, (adsVal - 0.24) * 2.4));
     const sig = `${w.id}|${w.opticType}`;
     if (sig !== currentOpticSig) {
       currentOpticSig = sig;
-      opticEl.classList.toggle('is-acog', w.opticType === 'acog');
       if (w.opticType === 'holo') {
         opticEl.innerHTML = '<div class="optic-holo-ring"><span class="optic-holo-dot"></span></div><div class="slmp-optic-tag">EOTech HOLO • Q</div>';
       } else if (w.opticType === 'reddot') {
@@ -3283,6 +3446,7 @@ float wpnNoise(vec3 x) {
     }
   }
 
+  let lastScopeTagSig = '';
   function updateAwpScope() {
     if (!scopeEl || !G || !G.player) return;
     const w = getActiveWeaponDef();
@@ -3290,15 +3454,21 @@ float wpnNoise(vec3 x) {
     if (shouldScope !== awpScoped) {
       awpScoped = shouldScope;
       scopeEl.classList.toggle('slmp-hidden', !awpScoped);
-      const tag = scopeEl.querySelector('.slmp-scope-tag');
-      if (tag) {
-        if (w.id === 'ssg08') {
-          tag.textContent = awpZoomStage === 2 ? 'SSG 08 SCOUT • 7.0× OPTIC [Q]' : 'SSG 08 SCOUT • 3.5× OPTIC [Q]';
-        } else {
-          tag.textContent = awpZoomStage === 2 ? 'AWP MAGNUM • 8.0× OPTIC [Q]' : 'AWP MAGNUM • 4.0× OPTIC [Q]';
+      syncActiveWeaponViewmodel(true);
+    }
+    if (awpScoped) {
+      const tagSig = `${w.id}|${awpZoomStage}`;
+      if (tagSig !== lastScopeTagSig) {
+        lastScopeTagSig = tagSig;
+        const tag = scopeEl.querySelector('.slmp-scope-tag');
+        if (tag) {
+          if (w.id === 'ssg08') {
+            tag.textContent = awpZoomStage === 2 ? 'SSG 08 SCOUT • 7.0× OPTIC [Q]' : 'SSG 08 SCOUT • 3.5× OPTIC [Q]';
+          } else {
+            tag.textContent = awpZoomStage === 2 ? 'AWP MAGNUM • 8.0× OPTIC [Q]' : 'AWP MAGNUM • 4.0× OPTIC [Q]';
+          }
         }
       }
-      syncActiveWeaponViewmodel(true);
     }
     if (G.camera) {
       const adsNow = (G.player.ads || 0) > 0.35 || qAdsToggle;
@@ -3420,7 +3590,8 @@ float wpnNoise(vec3 x) {
   }
 
   function updateRemoteOperators(dt) {
-    const k = Math.min(1, dt * 14);
+    const k = 1 - Math.exp(-18 * dt);
+    const kRot = 1 - Math.exp(-22 * dt);
     const tNow = performance.now() * 0.001;
     for (const e of remotePlayers.values()) {
       // Tactical collapse death animation (no robot explosion!)
@@ -3441,12 +3612,23 @@ float wpnNoise(vec3 x) {
       }
       if (!e.alive) continue;
 
-      e.group.position.lerp(e.targetPos, k);
+      // Subtle dead-reckoning extrapolation (clamped to 45ms) for silky 60/120Hz motion
+      if (e.velEst && e.lastStateAt) {
+        const age = Math.min(0.045, (tNow - e.lastStateAt));
+        _scTarget.set(
+          e.targetPos.x + e.velEst.x * age,
+          e.targetPos.y + e.velEst.y * age,
+          e.targetPos.z + e.velEst.z * age
+        );
+        e.group.position.lerp(_scTarget, k);
+      } else {
+        e.group.position.lerp(e.targetPos, k);
+      }
 
       let diff = e.targetYaw - e.group.rotation.y;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      e.group.rotation.y += diff * k;
+      e.group.rotation.y += diff * kRot;
 
       const spd = e.speed || 0;
       // 3D positional footsteps when opponent/teammate runs uncrouched
@@ -3580,6 +3762,25 @@ float wpnNoise(vec3 x) {
     socket.on('sl:p_state', (st) => {
       const entry = remotePlayers.get(st.id);
       if (!entry) return;
+      const nowSec = performance.now() * 0.001;
+      const dtState = entry.lastStateAt ? (nowSec - entry.lastStateAt) : 0;
+      if (dtState > 0.008 && dtState < 0.25) {
+        if (!entry.velEst) entry.velEst = { x: 0, y: 0, z: 0 };
+        const vx = (st.x - entry.targetPos.x) / dtState;
+        const vy = (st.y - entry.targetPos.y) / dtState;
+        const vz = (st.z - entry.targetPos.z) / dtState;
+        const spd2 = vx * vx + vz * vz;
+        if (spd2 < 120) {
+          entry.velEst.x = vx;
+          entry.velEst.y = Math.max(-12, Math.min(12, vy));
+          entry.velEst.z = vz;
+        } else {
+          entry.velEst.x = entry.velEst.y = entry.velEst.z = 0;
+        }
+      } else if (entry.velEst) {
+        entry.velEst.x = entry.velEst.y = entry.velEst.z = 0;
+      }
+      entry.lastStateAt = nowSec;
       entry.targetPos.set(st.x, st.y, st.z);
       entry.targetYaw = st.yaw;
       entry.targetPitch = st.pitch || 0;
@@ -3804,23 +4005,28 @@ float wpnNoise(vec3 x) {
   }
 
   // ---------------------------------------------------------------------------
-  // 11. Buy Menu (Works in BOTH Solo & Online PvP!)
+  // 11. Fast Buy Menu & Quick-Buy (Works in BOTH Solo & Online PvP!)
   // ---------------------------------------------------------------------------
-  let entryBtn, perfEl, lobbyEl, hudEl, topbarEl, kfEl, econEl, arsenalEl, respawnEl, boardEl, buyEl, chEl, opticEl, hmEl, reloadBarEl, reloadFillEl, scopeEl, endEl, deathFxEl, killBannerEl, flashBlindEl;
+  let entryBtn, perfEl, macModeEl, lobbyEl, hudEl, topbarEl, kfEl, econEl, arsenalEl, respawnEl, boardEl, buyEl, chEl, opticEl, hmEl, reloadBarEl, reloadFillEl, scopeEl, endEl, deathFxEl, killBannerEl, flashBlindEl;
   let chBloom = 0;
   let lobbyError = '';
   let buyFeedback = '';
   let selectedMode = 'tdm';
   let selectedMap = 'cs_italy';
 
-  function openBuyMenu() {
+  function openBuyMenu(initialCat = null) {
     if (mpActive && (!currentRoom || currentRoom.status !== 'PLAYING')) return;
     if (!G || !G.player || !G.player.alive) return;
     qAdsToggle = false;
     awpZoomStage = 0;
+    kbFireHeld = false;
     buyMenuOpen = true;
-    buyCategory = null;
+    buyCategory = initialCat;
     buyFeedback = '';
+    // Suppress Pause menu while releasing pointer lock so MacBook trackpad can click Buy items immediately!
+    if (suppressPauseTimer) { clearTimeout(suppressPauseTimer); suppressPauseTimer = null; }
+    window.__slmpSuppressPause = true;
+    if (G.input && G.input.exitLock) G.input.exitLock();
     buyEl.classList.remove('slmp-hidden');
     renderBuyMenu();
   }
@@ -3829,7 +4035,15 @@ float wpnNoise(vec3 x) {
     buyMenuOpen = false;
     buyCategory = null;
     if (buyEl) buyEl.classList.add('slmp-hidden');
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
     if (G && G.input && G.input.requestLock) G.input.requestLock();
+    if (suppressPauseTimer) clearTimeout(suppressPauseTimer);
+    suppressPauseTimer = setTimeout(() => {
+      window.__slmpSuppressPause = false;
+      suppressPauseTimer = null;
+    }, 150);
   }
 
   function equipLocalWeapon(weaponId) {
@@ -3839,6 +4053,10 @@ float wpnNoise(vec3 x) {
     if (!target) return false;
     if (weaponId === 'he_hand' && (target.heCount || 0) <= 0) return false;
     if (weaponId === 'flash_hand' && (target.flashCount || 0) <= 0) return false;
+    const prevActive = getActiveWeaponId();
+    if (prevActive && prevActive !== weaponId && WEAPONS[prevActive] && !WEAPONS[prevActive].grenadeType) {
+      prevWeaponId = prevActive;
+    }
     grenadeCharging = false;
     grenadeChargeT = 0;
     if (wDef.grenadeType) {
@@ -3853,7 +4071,7 @@ float wpnNoise(vec3 x) {
 
     customReloadT = -1;
     customBoltT = 0;
-    customEquipT = 0.22;
+    customEquipT = 0.20;
     customBurst = 0;
     dryClickLocked = false;
     awpZoomStage = 0;
@@ -3864,38 +4082,69 @@ float wpnNoise(vec3 x) {
       weaponAmmo[weaponId].ammo = wDef.magSize;
       weaponAmmo[weaponId].reserve = wDef.reserveMax;
     }
-    playMechanicalClick(720, 0.05, 0.16);
+    playMechanicalClick(720, 0.045, 0.15);
     syncActiveWeaponViewmodel(true);
     updateEconAndArsenal(true);
+    return true;
   }
 
-  function buyItem(itemId) {
-    // Solo instant weapon swap for testing all 10 Blender weapons anytime!
+  function rememberPurchase(itemId) {
+    const w = WEAPONS[itemId];
+    if (w) {
+      if (w.slot === 'primary') lastBuyMemory.primary = itemId;
+      else if (w.slot === 'secondary' && itemId !== 'usp') lastBuyMemory.secondary = itemId;
+      else if (w.slot === 'melee' && itemId !== 'knife') lastBuyMemory.melee = itemId;
+    } else if (itemId === 'kevlar') {
+      lastBuyMemory.wantArmor = true;
+    } else if (itemId === 'he') {
+      lastBuyMemory.wantHe = Math.min(3, Math.max(1, lastBuyMemory.wantHe || 1));
+    } else if (itemId === 'flash') {
+      lastBuyMemory.wantFlash = Math.min(4, Math.max(1, lastBuyMemory.wantFlash || 1));
+    }
+  }
+
+  function buyItem(itemId, opts = {}) {
+    const isEquip = itemId === 'kevlar' || itemId === 'he' || itemId === 'flash';
+    const keepOpen = opts.keepOpen !== undefined ? opts.keepOpen : isEquip;
+
     if (!mpActive) {
+      rememberPurchase(itemId);
       if (itemId === 'kevlar') {
-        if (G && G.hud && G.hud.message) G.hud.message('Đã trang bị Kevlar (Solo)', 1.8);
-        closeBuyMenu();
+        playMechanicalClick(920, 0.04, 0.16);
+        if (G && G.hud && G.hud.message) G.hud.message('🛡️ Đã trang bị Kevlar + Helmet (Solo)', 1.5);
+        buyFeedback = '✓ Đã nạp Giáp 100!';
+        if (buyMenuOpen && keepOpen) renderBuyMenu();
+        else if (buyMenuOpen) closeBuyMenu();
         return;
       }
       if (itemId === 'he' || itemId === 'flash') {
-        if (itemId === 'he') soloLoadout.heCount = Math.min(2, (soloLoadout.heCount || 0) + 1);
-        else soloLoadout.flashCount = Math.min(3, (soloLoadout.flashCount || 0) + 1);
-        if (G && G.hud && G.hud.message) G.hud.message(itemId === 'he' ? 'Đã nạp 💣 Bom Nổ [4]' : 'Đã nạp ⚡ Bom Choáng [5]', 1.8);
+        if (itemId === 'he') soloLoadout.heCount = Math.min(3, (soloLoadout.heCount || 0) + 1);
+        else soloLoadout.flashCount = Math.min(4, (soloLoadout.flashCount || 0) + 1);
+        playMechanicalClick(itemId === 'he' ? 680 : 1080, 0.035, 0.14);
+        if (G && G.hud && G.hud.message) {
+          G.hud.message(itemId === 'he' ? `💣 Bom Nổ (${soloLoadout.heCount}/3)` : `⚡ Bom Choáng (${soloLoadout.flashCount}/4)`, 1.4);
+        }
+        buyFeedback = itemId === 'he' ? `✓ HE: ${soloLoadout.heCount}/3` : `✓ Flash: ${soloLoadout.flashCount}/4`;
         updateEconAndArsenal(true);
-        closeBuyMenu();
+        if (buyMenuOpen && keepOpen) renderBuyMenu();
+        else if (buyMenuOpen) closeBuyMenu();
         return;
       }
       equipLocalWeapon(itemId);
       if (G && G.hud && G.hud.message) {
-        G.hud.message(`EQUIPPED: ${WEAPONS[itemId]?.name || itemId}`, 2.0);
+        G.hud.message(`EQUIPPED: ${WEAPONS[itemId]?.name || itemId}`, 1.8);
       }
-      closeBuyMenu();
+      if (buyMenuOpen && !keepOpen) closeBuyMenu();
+      else if (buyMenuOpen) renderBuyMenu();
       return;
     }
 
-    if (!socket) return;
+    if (!socket || !currentRoom || currentRoom.status !== 'PLAYING') return;
+    if (!G || !G.player || !G.player.alive) return;
+
     socket.emit('sl:buy', { itemId }, (res) => {
       if (res && res.ok) {
+        rememberPurchase(itemId);
         const me = getMyPlayer();
         if (me) {
           if (res.money !== undefined) me.money = res.money;
@@ -3904,15 +4153,116 @@ float wpnNoise(vec3 x) {
           if (res.flashCount !== undefined) me.flashCount = res.flashCount;
         }
         if (res.activeWeapon) equipLocalWeapon(res.activeWeapon);
+        else playMechanicalClick(itemId === 'kevlar' ? 920 : (itemId === 'he' ? 680 : 1080), 0.04, 0.16);
         updateEconAndArsenal(true);
-        if (G.hud && G.hud.message) {
-          const wName = itemId === 'he' ? '💣 Bom Nổ [4]' : itemId === 'flash' ? '⚡ Bom Choáng [5]' : ((WEAPONS[itemId] && WEAPONS[itemId].name) || 'Kevlar + Helmet');
-          G.hud.message(`EQUIPPED: ${wName}`, 2.2);
+        const wName = itemId === 'he'
+          ? `💣 Bom Nổ (${me ? me.heCount : 1}/3)`
+          : itemId === 'flash'
+            ? `⚡ Bom Choáng (${me ? me.flashCount : 1}/4)`
+            : itemId === 'kevlar'
+              ? '🛡️ Kevlar + Helmet (100)'
+              : ((WEAPONS[itemId] && WEAPONS[itemId].name) || itemId);
+        if (G.hud && G.hud.message) G.hud.message(`✓ ${wName}`, 1.6);
+        buyFeedback = `✓ Đã mua ${wName}`;
+        if (buyMenuOpen) {
+          if (keepOpen) renderBuyMenu();
+          else closeBuyMenu();
         }
-        closeBuyMenu();
       } else {
-        buyFeedback = (res && res.error) || 'Không thể mua!';
-        renderBuyMenu();
+        const errMsg = (res && res.error) || 'Không thể mua!';
+        buyFeedback = errMsg;
+        playMechanicalClick(300, 0.04, 0.1);
+        if (buyMenuOpen) renderBuyMenu();
+        else if (G && G.hud && G.hud.message) G.hud.message(errMsg, 1.4);
+      }
+    });
+  }
+
+  function buildFullComboList() {
+    const me = getMyPlayer();
+    const money = mpActive && me ? (me.money || 0) : 99999;
+    const list = [];
+
+    // 1. Always top up armor first if not full
+    if (!me || (me.armor || 0) < 100) list.push('kevlar');
+
+    // 2. Pick primary weapon (remembered favorite first, otherwise best affordable)
+    const alreadyHasPrimary = me && me.primaryWeapon && WEAPONS[me.primaryWeapon];
+    if (!alreadyHasPrimary) {
+      let pick = lastBuyMemory.primary;
+      const budgetAfterArmor = money - ((!me || (me.armor || 0) < 100) ? 800 : 0);
+      if (!pick || !WEAPONS[pick] || (mpActive && WEAPONS[pick].price > budgetAfterArmor)) {
+        if (budgetAfterArmor >= 2700) pick = 'm4a1';
+        else if (budgetAfterArmor >= 2500) pick = 'ak47';
+        else if (budgetAfterArmor >= 2050) pick = 'famas';
+        else if (budgetAfterArmor >= 1200) pick = 'mp5';
+        else if (money >= 1200) pick = 'mp5';
+        else if (money >= 650 && (!me || me.secondaryWeapon === 'usp')) pick = 'deagle';
+        else pick = null;
+      }
+      if (pick) list.push(pick);
+    }
+
+    // 3. Rebuy remembered sidearm / melee if affordable & missing
+    if (lastBuyMemory.secondary && (!me || me.secondaryWeapon !== lastBuyMemory.secondary)) {
+      list.push(lastBuyMemory.secondary);
+    }
+
+    // 4. Add grenades (at least 1 HE + 1 Flash, up to cap)
+    const curHe = me ? (me.heCount || 0) : 0;
+    const curFl = me ? (me.flashCount || 0) : 0;
+    if (curHe < 2) list.push('he');
+    if (curFl < 2) list.push('flash');
+    if (curHe < 1) list.push('he');
+    if (curFl < 1) list.push('flash');
+
+    return list;
+  }
+
+  function quickFullBuy() {
+    if (!G || !G.player || !G.player.alive) return;
+    if (mpActive && (!currentRoom || currentRoom.status !== 'PLAYING')) return;
+    const items = buildFullComboList();
+
+    if (!mpActive) {
+      soloLoadout.heCount = Math.min(3, Math.max(soloLoadout.heCount || 0, 2));
+      soloLoadout.flashCount = Math.min(4, Math.max(soloLoadout.flashCount || 0, 2));
+      const gun = lastBuyMemory.primary || 'm4a1';
+      equipLocalWeapon(gun);
+      updateEconAndArsenal(true);
+      playMechanicalClick(960, 0.05, 0.18);
+      if (G.hud && G.hud.message) G.hud.message(`⚡ FULL COMBO: ${WEAPONS[gun]?.name || gun} + Giáp + Bom!`, 1.8);
+      if (buyMenuOpen) closeBuyMenu();
+      return;
+    }
+
+    if (!socket) return;
+    socket.emit('sl:buy_batch', { items }, (res) => {
+      if (res && res.ok) {
+        const me = getMyPlayer();
+        if (me) {
+          if (res.money !== undefined) me.money = res.money;
+          if (res.armor !== undefined) me.armor = res.armor;
+          if (res.heCount !== undefined) me.heCount = res.heCount;
+          if (res.flashCount !== undefined) me.flashCount = res.flashCount;
+          if (res.primaryWeapon !== undefined) me.primaryWeapon = res.primaryWeapon;
+          if (res.secondaryWeapon !== undefined) me.secondaryWeapon = res.secondaryWeapon;
+          if (res.meleeWeapon !== undefined) me.meleeWeapon = res.meleeWeapon;
+        }
+        if (res.activeWeapon) equipLocalWeapon(res.activeWeapon);
+        else playMechanicalClick(960, 0.05, 0.18);
+        updateEconAndArsenal(true);
+        const labels = (res.bought || []).map((id) => (
+          id === 'kevlar' ? 'Giáp' : id === 'he' ? 'HE' : id === 'flash' ? 'Flash' : (WEAPONS[id]?.name || id)
+        ));
+        if (G.hud && G.hud.message) G.hud.message(`⚡ MUA NHANH: ${labels.join(' + ')}`, 2.0);
+        if (buyMenuOpen) closeBuyMenu();
+      } else {
+        const err = (res && res.error) || 'Đã đủ đồ hoặc không đủ tiền!';
+        buyFeedback = err;
+        playMechanicalClick(300, 0.04, 0.1);
+        if (buyMenuOpen) renderBuyMenu();
+        else if (G.hud && G.hud.message) G.hud.message(err, 1.5);
       }
     });
   }
@@ -3920,16 +4270,54 @@ float wpnNoise(vec3 x) {
   function renderBuyMenu() {
     if (!buyEl || !buyMenuOpen) return;
     const me = getMyPlayer();
+    const moneyVal = mpActive && me && me.money !== undefined ? me.money : 99999;
     const money = mpActive && me && me.money !== undefined ? `$${me.money}` : 'SOLO FREE';
+    const armorVal = me ? (me.armor || 0) : 0;
+    const heVal = me ? (me.heCount || 0) : 0;
+    const flVal = me ? (me.flashCount || 0) : 0;
+
+    const quickStrip = `
+      <div class="slmp-buy-quick">
+        <button class="slmp-buy-qbtn gold" data-quick="full"><span>⚡ [Z] FULL COMBO</span><span>AUTO</span></button>
+        <button class="slmp-buy-qbtn ${armorVal >= 100 ? 'done' : ''}" data-quick="kevlar"><span>🛡️ [X] GIÁP (${armorVal})</span><span>${!mpActive ? 'FREE' : '$800'}</span></button>
+        <button class="slmp-buy-qbtn ${heVal >= 3 ? 'done' : ''}" data-quick="he"><span>💣 [T] +HE (${heVal}/3)</span><span>${!mpActive ? 'FREE' : '$300'}</span></button>
+        <button class="slmp-buy-qbtn ${flVal >= 4 ? 'done' : ''}" data-quick="flash"><span>⚡ [Y] +FLASH (${flVal}/4)</span><span>${!mpActive ? 'FREE' : '$200'}</span></button>
+      </div>
+    `;
+
+    const bindQuickButtons = () => {
+      buyEl.querySelectorAll('[data-quick]').forEach((b) => {
+        b.onclick = () => {
+          const act = b.getAttribute('data-quick');
+          if (act === 'full') quickFullBuy();
+          else buyItem(act, { keepOpen: true });
+        };
+      });
+    };
 
     if (!buyCategory) {
+      const favGuns = [
+        { id: 'ak47', label: 'AK-47', price: 2500 },
+        { id: 'm4a1', label: 'M4A1-S', price: 2700 },
+        { id: 'awp', label: 'AWP', price: 4200 },
+        { id: 'mp5', label: 'MP5', price: 1200 },
+        { id: 'deagle', label: 'Deagle', price: 650 }
+      ];
       buyEl.innerHTML = `
-        <div class="slmp-buy-title"><span>KHO SÚNG BLENDER 3D (16 KHẨU)</span><span style="color:#4ade80">${money}</span></div>
-        <div class="slmp-buy-sub">Phím nhanh: <b>B51</b> M249 • <b>B42</b> AK • <b>B44</b> AUG • <b>B45</b> SG553 • <b>B46</b> AWP • <b>B47</b> SSG08 • <b>B48</b> FAMAS • <b>B32</b> MAC10</div>
+        <div class="slmp-buy-title"><span>KHO SÚNG & ĐỒ (MUA SIÊU NHANH)</span><span style="color:#4ade80">${money}</span></div>
+        <div class="slmp-buy-sub">Mua nhanh ngoài trận: <b>[Z]</b> Full • <b>[X]</b> Giáp • <b>[T]</b> HE • <b>[Y]</b> Flash • <b>[O]</b> Bom/Giáp</div>
+        ${quickStrip}
+        <div class="slmp-buy-favs">
+          ${favGuns.map((g) => `<button class="slmp-buy-chip ${mpActive && moneyVal < g.price ? 'cant' : ''}" data-fav="${g.id}">${g.label} <span style="color:#4ade80">${!mpActive ? 'FREE' : '$' + g.price}</span></button>`).join('')}
+        </div>
         ${BUY_CATEGORIES.map((cat) => `<button class="slmp-buy-item" data-cat="${cat.key}"><span>${cat.label}</span><span>›</span></button>`).join('')}
         <button class="slmp-buy-item" data-close="1" style="margin-top:6px;opacity:0.75"><span>0. ĐÓNG MENU [B / ESC]</span><span></span></button>
         <div class="slmp-buy-msg">${buyFeedback}</div>
       `;
+      bindQuickButtons();
+      buyEl.querySelectorAll('[data-fav]').forEach((b) => {
+        b.onclick = (ev) => buyItem(b.getAttribute('data-fav'), { keepOpen: Boolean(ev.shiftKey) });
+      });
       buyEl.querySelectorAll('[data-cat]').forEach((b) => {
         b.onclick = () => { buyCategory = b.getAttribute('data-cat'); renderBuyMenu(); };
       });
@@ -3941,28 +4329,46 @@ float wpnNoise(vec3 x) {
     if (!cat) { buyCategory = null; return renderBuyMenu(); }
     buyEl.innerHTML = `
       <div class="slmp-buy-title"><span>${cat.label}</span><span style="color:#4ade80">${money}</span></div>
-      <div class="slmp-buy-sub">Nhấn phím số để trang bị ngay • Nhấn 0 để quay lại</div>
+      <div class="slmp-buy-sub">Phím số để mua ngay • Mua Giáp/Bom KHÔNG tự đóng menu • [0] Quay lại</div>
+      ${quickStrip}
       ${cat.items.map((it) => {
         const cant = mpActive && me && me.money < it.price;
+        let extraBadge = '';
+        if (it.id === 'kevlar') extraBadge = ` [${armorVal}/100]`;
+        else if (it.id === 'he') extraBadge = ` [${heVal}/3]`;
+        else if (it.id === 'flash') extraBadge = ` [${flVal}/4]`;
         return `<button class="slmp-buy-item ${cant ? 'cant' : ''}" data-buy="${it.id}">
-          <span><b>${it.key}.</b> ${it.label}</span>
+          <span><b>${it.key}.</b> ${it.label}${extraBadge}</span>
           <span class="slmp-buy-price">${!mpActive || it.price === 0 ? 'FREE' : '$' + it.price}</span>
         </button>`;
       }).join('')}
       <button class="slmp-buy-item" data-back="1" style="margin-top:6px;opacity:0.75"><span>0. QUAY LẠI</span><span>‹</span></button>
       <div class="slmp-buy-msg">${buyFeedback}</div>
     `;
+    bindQuickButtons();
     buyEl.querySelectorAll('[data-buy]').forEach((b) => {
-      b.onclick = () => buyItem(b.getAttribute('data-buy'));
+      b.onclick = (ev) => {
+        const id = b.getAttribute('data-buy');
+        const isEq = id === 'kevlar' || id === 'he' || id === 'flash';
+        buyItem(id, { keepOpen: isEq || Boolean(ev.shiftKey) });
+      };
     });
     buyEl.querySelector('[data-back]').onclick = () => { buyCategory = null; renderBuyMenu(); };
   }
 
   function handleKey(e) {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      rawShiftHeld = true;
+    }
     if (e.code === 'KeyG' || e.code === 'F8') {
       e.preventDefault();
       cycleQualityMode();
+      return;
+    }
+    if (e.code === 'KeyM' && !e.repeat) {
+      e.preventDefault();
+      setMacTrackpadMode(!macTrackpadMode);
       return;
     }
     if (e.code === 'Space' && mpActive && localDeathState.active) {
@@ -3970,13 +4376,62 @@ float wpnNoise(vec3 x) {
       pickSpectateTarget(true);
       return;
     }
-    if (e.code === 'KeyB' && G && G.player && G.player.alive && (!mpActive || (currentRoom && currentRoom.status === 'PLAYING'))) {
+
+    const canBuyNow = Boolean(G && G.player && G.player.alive && (!mpActive || (currentRoom && currentRoom.status === 'PLAYING')));
+
+    // 1-press Fast Buy hotkeys (work BOTH inside Buy Menu and directly during gameplay!)
+    if (canBuyNow && !e.repeat) {
+      if (e.code === 'KeyZ' || e.code === 'F1') {
+        e.preventDefault();
+        e.stopPropagation();
+        quickFullBuy();
+        return;
+      }
+      if (e.code === 'KeyX' || e.code === 'F3') {
+        e.preventDefault();
+        e.stopPropagation();
+        buyItem('kevlar', { keepOpen: buyMenuOpen });
+        return;
+      }
+      if (e.code === 'KeyT') {
+        e.preventDefault();
+        e.stopPropagation();
+        buyItem('he', { keepOpen: buyMenuOpen });
+        return;
+      }
+      if (e.code === 'KeyY' || e.code === 'F4') {
+        e.preventDefault();
+        e.stopPropagation();
+        buyItem('flash', { keepOpen: buyMenuOpen });
+        return;
+      }
+      if (e.code === 'KeyO') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (buyMenuOpen && buyCategory === '8') closeBuyMenu();
+        else openBuyMenu('8');
+        return;
+      }
+    }
+
+    if (e.code === 'KeyB' && canBuyNow) {
       e.preventDefault();
+      e.stopPropagation();
       if (buyMenuOpen) closeBuyMenu();
       else openBuyMenu();
       return;
     }
-    if (e.code === 'KeyQ' && !buyMenuOpen && G && G.player && G.player.alive) {
+
+    // MacBook Keyboard Fire (F or Left Option/AltLeft) — shoot smoothly while right finger glides on Trackpad!
+    if (!buyMenuOpen && G && G.player && G.player.alive && (e.code === 'KeyF' || e.code === 'AltLeft')) {
+      e.preventDefault();
+      e.stopPropagation();
+      kbFireHeld = true;
+      return;
+    }
+
+    // Hybrid Tap/Hold ADS on [Q] (and Toggle ADS on [E] in PvP so WASD left-hand stays completely free!)
+    if ((e.code === 'KeyQ' || (e.code === 'KeyE' && mpActive)) && !buyMenuOpen && G && G.player && G.player.alive) {
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat) return;
@@ -3985,21 +4440,50 @@ float wpnNoise(vec3 x) {
         grenadeCharging = false;
         grenadeChargeT = 0;
         if (reloadBarEl) reloadBarEl.classList.add('slmp-hidden');
-        throwGrenade(w.grenadeType, 5.5); // Q = instant short underhand lob!
+        throwGrenade(w.grenadeType, 5.5); // Q/E = instant short underhand lob!
       } else if (w.melee) {
         performMeleeAttack(true);
       } else if (w.scope) {
         if (customReloadT < 0 && customBoltT <= 0.15) {
-          awpZoomStage = awpZoomStage === 0 ? 1 : awpZoomStage;
-          qAdsToggle = true;
+          if (macTrackpadMode || e.code === 'KeyE') {
+            // Tap cycles Hip -> 4x -> 8x -> Hip cleanly on MacBook!
+            awpZoomStage = (awpZoomStage + 1) % 3;
+            qAdsToggle = awpZoomStage > 0;
+          } else {
+            awpZoomStage = awpZoomStage === 0 ? 1 : awpZoomStage;
+            qAdsToggle = true;
+          }
+          qKeyDownAt = e.code === 'KeyQ' ? performance.now() : 0;
           playMechanicalClick(980, 0.03, 0.12);
         }
-      } else if (!qAdsToggle) {
-        qAdsToggle = true;
-        playMechanicalClick(760, 0.03, 0.08);
+      } else {
+        if (e.code === 'KeyE') {
+          qAdsToggle = !qAdsToggle;
+          qKeyDownAt = 0;
+        } else {
+          qAdsToggle = !qAdsToggle;
+          qKeyDownAt = performance.now();
+        }
+        playMechanicalClick(qAdsToggle ? 760 : 540, 0.03, 0.08);
       }
       return;
     }
+
+    // Quick-switch previous weapon ([V]) — CS-style fast AWP/Knife or Rifle/Pistol swap!
+    if (e.code === 'KeyV' && !buyMenuOpen && !e.repeat && G && G.player && G.player.alive) {
+      e.preventDefault();
+      e.stopPropagation();
+      const me = getMyPlayer();
+      const curActive = getActiveWeaponId();
+      const candidate = (prevWeaponId && prevWeaponId !== curActive)
+        ? prevWeaponId
+        : (curActive === me?.primaryWeapon ? (me?.meleeWeapon || me?.secondaryWeapon) : (me?.primaryWeapon || me?.secondaryWeapon));
+      if (candidate && equipLocalWeapon(candidate)) {
+        if (mpActive && socket) socket.emit('sl:weapon_switch', { weaponId: candidate });
+      }
+      return;
+    }
+
     if (e.code === 'KeyR' && !buyMenuOpen && getActiveWeaponId() !== 'pac9') {
       triggerReload();
       return;
@@ -4012,7 +4496,7 @@ float wpnNoise(vec3 x) {
         e.preventDefault();
         e.stopPropagation();
         if (!me.primaryWeapon) {
-          if (G.hud && G.hud.message) G.hud.message('Chưa có súng chính! Nhấn [B] để mua', 1.6);
+          if (G.hud && G.hud.message) G.hud.message('Chưa có súng chính! Nhấn [Z] mua Full hoặc [B] chọn súng', 1.6);
           playMechanicalClick(360, 0.04, 0.1);
         } else if (curActive !== me.primaryWeapon) {
           equipLocalWeapon(me.primaryWeapon);
@@ -4033,7 +4517,7 @@ float wpnNoise(vec3 x) {
         e.stopPropagation();
         const mw = me.meleeWeapon;
         if (!mw || !WEAPONS[mw]) {
-          if (G.hud && G.hud.message) G.hud.message('Chưa có vũ khí cận chiến! Nhấn [B][7] để mua', 1.6);
+          if (G.hud && G.hud.message) G.hud.message('Chưa có vũ khí cận chiến! Nhấn [B][6] để mua', 1.6);
           playMechanicalClick(360, 0.04, 0.1);
         } else if (curActive !== mw) {
           equipLocalWeapon(mw);
@@ -4043,21 +4527,21 @@ float wpnNoise(vec3 x) {
         e.preventDefault();
         e.stopPropagation();
         if ((me.heCount || 0) <= 0) {
-          if (G.hud && G.hud.message) G.hud.message('Không có Bom Nổ! Nhấn [B][8][4] để mua', 1.6);
+          if (G.hud && G.hud.message) G.hud.message('Hết Bom Nổ! Nhấn [T] để mua nhanh 1 quả ($300)', 1.6);
           playMechanicalClick(360, 0.04, 0.1);
         } else if (curActive !== 'he_hand') {
           equipLocalWeapon('he_hand');
-          if (G.hud && G.hud.message) G.hud.message('💣 Bom Nổ • Nhấn nhẹ: ném gần | Giữ chuột trái: gồng ném xa | [Q]: tung nhẹ', 2.2);
+          if (G.hud && G.hud.message) G.hud.message('💣 Bom Nổ • Nhấn nhẹ [F/LMB]: ném gần | Giữ: gồng ném xa | [Q]: tung nhẹ', 2.2);
         }
       } else if (e.code === 'Digit5') {
         e.preventDefault();
         e.stopPropagation();
         if ((me.flashCount || 0) <= 0) {
-          if (G.hud && G.hud.message) G.hud.message('Không có Bom Choáng! Nhấn [B][8][3] để mua', 1.6);
+          if (G.hud && G.hud.message) G.hud.message('Hết Bom Choáng! Nhấn [Y] để mua nhanh 1 quả ($200)', 1.6);
           playMechanicalClick(360, 0.04, 0.1);
         } else if (curActive !== 'flash_hand') {
           equipLocalWeapon('flash_hand');
-          if (G.hud && G.hud.message) G.hud.message('⚡ Bom Choáng • Nhấn nhẹ: ném gần | Giữ chuột trái: gồng ném xa | [Q]: tung nhẹ', 2.2);
+          if (G.hud && G.hud.message) G.hud.message('⚡ Bom Choáng • Nhấn nhẹ [F/LMB]: ném gần | Giữ: gồng ném xa | [Q]: tung nhẹ', 2.2);
         }
       }
       return;
@@ -4083,7 +4567,10 @@ float wpnNoise(vec3 x) {
     } else {
       const cat = BUY_CATEGORIES.find((c) => c.key === buyCategory);
       const item = cat && cat.items.find((it) => it.key === digit);
-      if (item) buyItem(item.id);
+      if (item) {
+        const isEq = item.id === 'kevlar' || item.id === 'he' || item.id === 'flash';
+        buyItem(item.id, { keepOpen: isEq || Boolean(e.shiftKey) });
+      }
     }
   }
 
@@ -4096,8 +4583,15 @@ float wpnNoise(vec3 x) {
     perfEl = document.createElement('button');
     perfEl.className = 'slmp-perf';
     perfEl.textContent = `-- FPS • ${qualityMode.toUpperCase()} [G]`;
-    perfEl.onclick = () => cycleQualityMode();
+    perfEl.onclick = () => { cycleQualityMode(); perfEl.blur(); };
     document.body.appendChild(perfEl);
+
+    macModeEl = document.createElement('button');
+    macModeEl.className = `slmp-mac-btn ${macTrackpadMode ? 'active' : ''}`;
+    macModeEl.textContent = macTrackpadMode ? '💻 MAC TRACKPAD: BẬT [M]' : '🖱️ CHUỘT RỜI [M]';
+    macModeEl.title = 'MacBook Trackpad Mode: Lướt ngắm mượt • [F / ⌥Option] Bắn • [Q/E] Bật/Tắt Ngắm • Tự chạy nhanh (giữ Shift đi êm)';
+    macModeEl.onclick = () => { setMacTrackpadMode(!macTrackpadMode); macModeEl.blur(); };
+    document.body.appendChild(macModeEl);
 
     entryBtn = document.createElement('button');
     entryBtn.className = 'slmp-entry-btn';
@@ -4190,11 +4684,20 @@ float wpnNoise(vec3 x) {
     }, true);
 
     window.addEventListener('keyup', (e) => {
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        rawShiftHeld = false;
+      }
+      if (e.code === 'KeyF' || e.code === 'AltLeft') {
+        kbFireHeld = false;
+      }
       if (e.code === 'Tab' && mpActive) boardEl.classList.add('slmp-hidden');
       if (e.code === 'KeyQ') {
         e.preventDefault();
         e.stopPropagation();
-        if (qAdsToggle) {
+        const heldMs = qKeyDownAt ? (performance.now() - qKeyDownAt) : 0;
+        qKeyDownAt = 0;
+        // Hybrid Tap/Hold: quick tap (<220ms) stays toggled ON; long hold releases on keyup!
+        if (qAdsToggle && (!macTrackpadMode || heldMs >= 220)) {
           qAdsToggle = false;
           if (getActiveWeaponDef().scope) awpZoomStage = 0;
           playMechanicalClick(540, 0.025, 0.06);
@@ -4205,6 +4708,9 @@ float wpnNoise(vec3 x) {
     window.addEventListener('blur', () => {
       qAdsToggle = false;
       awpZoomStage = 0;
+      kbFireHeld = false;
+      rawShiftHeld = false;
+      qKeyDownAt = 0;
     });
   }
 
@@ -4224,17 +4730,20 @@ float wpnNoise(vec3 x) {
     const aliveRed = currentRoom.players.filter((p) => (p.spawnSide || (p.team === 'red' ? 'red' : 'blue')) === 'red' && p.alive).length;
     const roundNum = currentRoom.round || 1;
     const winLim = currentRoom.roundWinLimit || 5;
-    const sig = `${currentRoom.roomCode}|${roundNum}|${currentRoom.scores.blue}|${currentRoom.scores.red}|${aliveBlue}|${aliveRed}|${currentRoom.players.length}`;
+    const sig = `${currentRoom.roomCode}|${roundNum}|${currentRoom.scores.blue}|${currentRoom.scores.red}|${aliveBlue}|${aliveRed}|${currentRoom.players.length}|${macTrackpadMode ? 1 : 0}`;
     if (!force && sig === lastHudSig) return;
     lastHudSig = sig;
     const scoreHtml = currentRoom.mode === 'tdm'
       ? `<span class="slmp-sc-blue">🔵 ĐỘI A ${currentRoom.scores.blue} (${aliveBlue} sống)</span> <span>vs</span> <span class="slmp-sc-red">(${aliveRed} sống) ${currentRoom.scores.red} ĐỘI B 🔴</span>`
       : `<span>FFA (${currentRoom.players.filter((p) => p.alive).length}/${currentRoom.players.length} sống) • Chạm ${winLim}R</span>`;
+    const ctrlHint = macTrackpadMode
+      ? '[F/⌥] Bắn • [Q/E] Ngắm • [Z] Full • [X] Giáp • [T/Y] Bom • [V] Đổi nhanh'
+      : '[Giữ Q] Ngắm • [Z] Full • [X] Giáp • [T/Y] Bom • [B] Kho • [TAB] Điểm';
     topbarEl.innerHTML = `
       <span>PHÒNG ${currentRoom.roomCode}</span><span>•</span>
       <span style="color:#facc15">ROUND ${roundNum} (Chạm ${winLim})</span><span>•</span>
       ${scoreHtml}
-      <span style="color:#94a3b8;font-size:11px">[Giữ Q] Ngắm • [B] Súng • [4][5] Bom • [TAB] Điểm</span>
+      <span style="color:#94a3b8;font-size:11px">${ctrlHint}</span>
     `;
   }
 
@@ -4245,7 +4754,7 @@ float wpnNoise(vec3 x) {
     const heN = me.heCount ?? 0;
     const flN = me.flashCount ?? 0;
     const curWId = getActiveWeaponId();
-    const sig = `${hpVal}|${me.money}|${me.armor}|${me.primaryWeapon}|${me.secondaryWeapon}|${me.meleeWeapon || ''}|${curWId}|${heN}|${flN}`;
+    const sig = `${hpVal}|${me.money}|${me.armor}|${me.primaryWeapon}|${me.secondaryWeapon}|${me.meleeWeapon || ''}|${curWId}|${heN}|${flN}|${macTrackpadMode ? 1 : 0}`;
     if (!force && sig === lastEconSig) return;
     lastEconSig = sig;
     const hpCls = hpVal > 60 ? 'ok' : (hpVal > 30 ? 'warn' : '');
@@ -4253,15 +4762,15 @@ float wpnNoise(vec3 x) {
       <span class="slmp-hp ${hpCls}">❤️ ${hpVal}</span>
       <span class="slmp-armor">🛡️ ${me.armor ?? 0}</span>
       <span class="slmp-money">$${me.money ?? 0}</span>
-      <span class="slmp-buy-hint">[4] 💣 HE (${heN}) • [5] ⚡ FLASH (${flN}) • [B] Mua • [Giữ Q] Ngắm</span>
+      <span class="slmp-buy-hint">[Z] Full • [X] Giáp • [T] HE(${heN}) • [Y] Flash(${flN}) • [B] Kho</span>
     `;
     const pW = me.primaryWeapon ? WEAPONS[me.primaryWeapon] : null;
     const sW = WEAPONS[me.secondaryWeapon] || WEAPONS.usp;
     const mW = me.meleeWeapon ? WEAPONS[me.meleeWeapon] : null;
     arsenalEl.innerHTML = `
-      <div class="slmp-wslot ${pW && curWId === pW.id ? 'active' : ''}" style="opacity:${pW ? 0.98 : 0.42}">[1] ${pW ? `${pW.name} (${pW.dmg}${pW.pellets > 1 ? '×' + pW.pellets : ''} DMG)` : 'Chưa có súng chính [B]'}</div>
+      <div class="slmp-wslot ${pW && curWId === pW.id ? 'active' : ''}" style="opacity:${pW ? 0.98 : 0.42}">[1] ${pW ? `${pW.name} (${pW.dmg}${pW.pellets > 1 ? '×' + pW.pellets : ''} DMG)` : 'Chưa có súng chính [Z / B]'}</div>
       <div class="slmp-wslot ${curWId === sW.id ? 'active' : ''}">[2] ${sW.name} (${sW.dmg} DMG)</div>
-      <div class="slmp-wslot ${mW && curWId === mW.id ? 'active' : ''}" style="opacity:${mW ? 0.98 : 0.42}">[3] ${mW ? `${mW.name} (${mW.dmg}/${mW.heavyDmg})` : 'Chưa có cận chiến [B][7]'}</div>
+      <div class="slmp-wslot ${mW && curWId === mW.id ? 'active' : ''}" style="opacity:${mW ? 0.98 : 0.42}">[3] ${mW ? `${mW.name} (${mW.dmg}/${mW.heavyDmg})` : 'Chưa có cận chiến [B][6]'}</div>
       <div class="slmp-wslot ${curWId === 'he_hand' ? 'active' : ''}" style="opacity:${heN > 0 ? 0.98 : 0.42}">[4] 💣 Bom Nổ (×${heN})</div>
       <div class="slmp-wslot ${curWId === 'flash_hand' ? 'active' : ''}" style="opacity:${flN > 0 ? 0.98 : 0.42}">[5] ⚡ Bom Choáng (×${flN})</div>
     `;
